@@ -192,6 +192,28 @@ void main() {
       expect(result.getOrCrash(), const AppMaintenanceModel(isActive: true));
     });
 
+    test('reads the window message and times', () async {
+      activeRemoteConfigPlatform.stringValues['app_maintenance'] = jsonEncode({
+        'isActive': false,
+        'message': {'en': 'Server upgrade'},
+        'until': '2026-12-05T22:00:00Z',
+        'announceFrom': '2026-12-05T20:00:00Z',
+        'startsAt': 'not a date',
+      });
+
+      final result = await impl.getAppMaintenanceStatus();
+
+      expect(
+        result.getOrCrash(),
+        AppMaintenanceModel(
+          isActive: false,
+          message: const {'en': 'Server upgrade'},
+          until: DateTime.utc(2026, 12, 5, 22),
+          announceFrom: DateTime.utc(2026, 12, 5, 20),
+        ),
+      );
+    });
+
     test('returns left when app_maintenance is empty', () async {
       final result = await impl.getAppMaintenanceStatus();
       expect(result.isLeft(), isTrue);
