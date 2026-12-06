@@ -62,6 +62,7 @@ final class FirebaseAuthFacade implements AuthFacade {
   Future<Either<AuthenticationEx, User?>> signInWithApple({
     String locale = 'en',
   }) async {
+    OAuthCredential? oauthCredential;
     try {
       // To prevent replay attacks with the credential returned from Apple, we
       // include a nonce in the credential request. When signing in with
@@ -84,7 +85,7 @@ final class FirebaseAuthFacade implements AuthFacade {
       }
 
       // Create an `OAuthCredential` from the credential returned by Apple.
-      final oauthCredential = OAuthProvider('apple.com').credential(
+      oauthCredential = OAuthProvider('apple.com').credential(
         idToken: appleCredential.identityToken,
         rawNonce: rawNonce,
         accessToken: appleCredential.authorizationCode,
@@ -149,6 +150,15 @@ final class FirebaseAuthFacade implements AuthFacade {
       );
       if (e.code == 'canceled' || e.code == 'user-cancelled') {
         return left(const AuthCanceledByUserException());
+      }
+      if (e.code == _accountExistsWithDifferentCredential) {
+        return left(
+          _accountExists(
+            e,
+            st,
+            pendingCredential: e.credential ?? oauthCredential,
+          ),
+        );
       }
       return left(const AuthServerErrorException());
     }
@@ -233,6 +243,9 @@ final class FirebaseAuthFacade implements AuthFacade {
           e.code == 'web-context-cancelled' ||
           e.code == 'popup-closed-by-user') {
         return left(const AuthCanceledByUserException());
+      }
+      if (e.code == _accountExistsWithDifferentCredential) {
+        return left(_accountExists(e, st, pendingCredential: e.credential));
       }
 
       return left(const AuthServerErrorException());
@@ -454,6 +467,58 @@ final class FirebaseAuthFacade implements AuthFacade {
       );
     }
   }
+
+  @override
+  Future<Option<AuthenticationEx>> linkWithCredential({
+    required AuthCredential credential,
+  }) async {
+    final currentUser = _firebaseAuth.currentUser;
+    if (currentUser == null) {
+      return some(const NoSignedInUserException());
+    }
+    try {
+      await currentUser.linkWithCredential(credential);
+      return none();
+    } on FirebaseAuthException catch (e, st) {
+      _logger.e(e.message ?? e.code, e: e, st: st);
+      return some(
+        _expiredLinkCredentialCodes.contains(e.code)
+            ? AuthLinkCredentialExpiredException(
+                innerError: e,
+                innerMessage: e.message,
+                innerCode: e.code,
+                st: st,
+              )
+            : FirebaseAuthRawException(
+                innerError: e,
+                innerMessage: e.message,
+                innerCode: e.code,
+                st: st,
+              ),
+      );
+    }
+  }
+
+  static const _accountExistsWithDifferentCredential =
+      'account-exists-with-different-credential';
+
+  static const _expiredLinkCredentialCodes = {
+    'invalid-credential',
+    'credential-already-in-use',
+  };
+
+  static AuthAccountExistsWithDifferentCredentialException _accountExists(
+    FirebaseAuthException e,
+    StackTrace st, {
+    required AuthCredential? pendingCredential,
+  }) => AuthAccountExistsWithDifferentCredentialException(
+    email: e.email,
+    pendingCredential: pendingCredential,
+    innerError: e,
+    innerMessage: e.message,
+    innerCode: e.code,
+    st: st,
+  );
 
   @override
   Future<Either<AuthenticationEx, String>> get idToken async {
