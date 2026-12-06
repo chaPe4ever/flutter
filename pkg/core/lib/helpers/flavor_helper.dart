@@ -50,14 +50,11 @@ abstract final class FlavorHelper {
         _currentFlavor = FlavorEnum.prod;
       } else if (flavor == 'stg') {
         _currentFlavor = FlavorEnum.stg;
-      } else if (flavor == 'dev') {
-        _currentFlavor = FlavorEnum.dev;
       } else {
         return left(
           UnInitialisedFlavorException(
             innerMessage:
-                "The flavor: $flavor hasn't been defined or one "
-                "of onProd onStg onDev callback arguments haven't been used",
+                'The flavor: $flavor is not supported, expected stg or prod',
           ),
         );
       }

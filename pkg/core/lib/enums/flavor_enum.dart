@@ -1,1 +1,1 @@
-enum FlavorEnum { dev, stg, prod }
+enum FlavorEnum { stg, prod }

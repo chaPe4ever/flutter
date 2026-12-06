@@ -14,13 +14,12 @@ void main() {
 
   group('FlavorHelper.init', () {
     test('returns test flavor without platform calls', () async {
-      final result = await FlavorHelper.init(testFlavorEnum: FlavorEnum.dev);
-      expect(result, right<CoreException, FlavorEnum>(FlavorEnum.dev));
+      final result = await FlavorHelper.init(testFlavorEnum: FlavorEnum.stg);
+      expect(result, right<CoreException, FlavorEnum>(FlavorEnum.stg));
     });
 
-    test('reads dev stg and prod from platform channel', () async {
+    test('reads stg and prod from platform channel', () async {
       for (final entry in {
-        'dev': FlavorEnum.dev,
         'stg': FlavorEnum.stg,
         'prod': FlavorEnum.prod,
       }.entries) {
@@ -39,6 +38,14 @@ void main() {
     test('returns left when flavor is empty', () async {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(_flavorChannel, (call) async => '');
+
+      final result = await FlavorHelper.init();
+      expect(result.isLeft(), isTrue);
+    });
+
+    test('returns left for the retired dev flavor', () async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(_flavorChannel, (call) async => 'dev');
 
       final result = await FlavorHelper.init();
       expect(result.isLeft(), isTrue);
