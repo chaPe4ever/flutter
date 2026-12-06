@@ -75,6 +75,26 @@ void main() {
       expect(await facade.signInWithGoogle(), authRight<User?>(null));
     });
 
+    test('linkWithCredential succeeds for a signed-in user', () async {
+      expect(
+        await facade.linkWithCredential(
+          credential: GoogleAuthProvider.credential(idToken: 'token'),
+        ),
+        authNone(),
+      );
+    });
+
+    test('linkWithCredential returns no user when signed out', () async {
+      await facade.signOut();
+
+      expect(
+        await facade.linkWithCredential(
+          credential: GoogleAuthProvider.credential(idToken: 'token'),
+        ),
+        authSome(const NoSignedInUserException()),
+      );
+    });
+
     test('signOut clears the signed-in user', () async {
       expect(await facade.signOut(), authNone());
       expect(facade.getSignedInUser(), authUserNone());

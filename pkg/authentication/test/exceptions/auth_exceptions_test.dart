@@ -1,6 +1,7 @@
 import 'package:authentication/constants/authentication_constants.dart';
 import 'package:authentication/constants/trans_keys_constants.dart';
 import 'package:authentication/exceptions/auth_exceptions.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -23,6 +24,8 @@ void main() {
       const FirebaseAuthRawException(),
       const UserSignedInUnonymouslyException(),
       const EmailNotVerifiedException(),
+      const AuthAccountExistsWithDifferentCredentialException(),
+      const AuthLinkCredentialExpiredException(),
     ];
 
     test('uses the authentication package prefix in toString', () {
@@ -35,6 +38,30 @@ void main() {
       expect(
         const EmailNotVerifiedException().messageKey,
         TransKeys.emailNotVerified,
+      );
+    });
+
+    test('AuthAccountExistsWithDifferentCredentialException carries the '
+        'email and the pending credential', () {
+      final pending = GoogleAuthProvider.credential(idToken: 'token');
+
+      final exception = AuthAccountExistsWithDifferentCredentialException(
+        email: 'user@example.com',
+        pendingCredential: pending,
+      );
+
+      expect(exception.email, 'user@example.com');
+      expect(exception.pendingCredential, pending);
+      expect(
+        exception.messageKey,
+        'auth_account_exists_with_different_credential_exception_message_key',
+      );
+    });
+
+    test('AuthLinkCredentialExpiredException uses its message key', () {
+      expect(
+        const AuthLinkCredentialExpiredException().messageKey,
+        'auth_link_credential_expired_exception_message_key',
       );
     });
 

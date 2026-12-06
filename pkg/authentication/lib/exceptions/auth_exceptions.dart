@@ -1,6 +1,7 @@
 import 'package:authentication/constants/authentication_constants.dart';
 import 'package:authentication/constants/trans_keys_constants.dart';
 import 'package:core/core.dart';
+import 'package:firebase_auth/firebase_auth.dart' show AuthCredential;
 
 sealed class AuthenticationEx extends CoreException {
   const new({
@@ -201,6 +202,34 @@ final class EmailNotVerifiedException extends AuthenticationEx {
   ///
   const new({
     super.messageKey = TransKeys.emailNotVerified,
+    super.innerCode,
+    super.innerError,
+    super.innerMessage,
+    super.st,
+  });
+}
+
+final class AuthAccountExistsWithDifferentCredentialException
+    extends AuthenticationEx {
+  const new({
+    this.email,
+    this.pendingCredential,
+    super.messageKey =
+        'auth_account_exists_with_different_credential_exception_message_key',
+    super.innerCode,
+    super.innerError,
+    super.innerMessage,
+    super.st,
+  });
+
+  final String? email;
+
+  final AuthCredential? pendingCredential;
+}
+
+final class AuthLinkCredentialExpiredException extends AuthenticationEx {
+  const new({
+    super.messageKey = 'auth_link_credential_expired_exception_message_key',
     super.innerCode,
     super.innerError,
     super.innerMessage,

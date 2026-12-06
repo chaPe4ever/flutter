@@ -117,6 +117,12 @@ final class FakeAuthFacade implements AuthFacade {
   }
 
   @override
+  Future<Option<AuthenticationEx>> linkWithCredential({
+    required AuthCredential credential,
+  }) async =>
+      _user.value == null ? some(const NoSignedInUserException()) : none();
+
+  @override
   Option<User> getSignedInUser() => optionOf(_user.value);
 
   @override

@@ -236,13 +236,93 @@ void main() {
     });
 
     test('maps other google errors to AuthServerErrorException', () async {
-      when(() => firebaseAuth.signInWithProvider(any())).thenThrow(
-        FirebaseAuthException(code: 'account-exists-with-different-credential'),
-      );
+      when(() => firebaseAuth.signInWithProvider(any()))
+          .thenThrow(FirebaseAuthException(code: 'network-request-failed'));
 
       final result = await facade.signInWithGoogle();
 
       expect(result, authLeft<User?>(const AuthServerErrorException()));
+    });
+
+    test('maps account-exists-with-different-credential to '
+        'AuthAccountExistsWithDifferentCredentialException', () async {
+      final pending = GoogleAuthProvider.credential(idToken: 'google-token');
+      when(() => firebaseAuth.signInWithProvider(any())).thenThrow(
+        FirebaseAuthException(
+          code: 'account-exists-with-different-credential',
+          email: 'user@example.com',
+          credential: pending,
+        ),
+      );
+
+      final result = await facade.signInWithGoogle();
+
+      expect(
+        result.swap().toOption().toNullable(),
+        isA<AuthAccountExistsWithDifferentCredentialException>()
+            .having((e) => e.email, 'email', 'user@example.com')
+            .having((e) => e.pendingCredential, 'pendingCredential', pending)
+            .having(
+              (e) => e.innerCode,
+              'innerCode',
+              'account-exists-with-different-credential',
+            ),
+      );
+    });
+  });
+
+  group('linkWithCredential', () {
+    final pending = GoogleAuthProvider.credential(idToken: 'google-token');
+
+    test('returns no user when signed out', () async {
+      when(() => firebaseAuth.currentUser).thenReturn(null);
+
+      expect(
+        await facade.linkWithCredential(credential: pending),
+        authSome(const NoSignedInUserException()),
+      );
+    });
+
+    test('links the credential to the current user', () async {
+      when(() => user.linkWithCredential(any()))
+          .thenAnswer((_) async => userCredential);
+
+      expect(await facade.linkWithCredential(credential: pending), authNone());
+      verify(() => user.linkWithCredential(pending)).called(1);
+    });
+
+    for (final code in ['invalid-credential', 'credential-already-in-use']) {
+      test('maps $code to AuthLinkCredentialExpiredException', () async {
+        when(() => user.linkWithCredential(any()))
+            .thenThrow(FirebaseAuthException(code: code));
+
+        final result = await facade.linkWithCredential(credential: pending);
+
+        expect(
+          result.toNullable(),
+          isA<AuthLinkCredentialExpiredException>().having(
+            (e) => e.innerCode,
+            'innerCode',
+            code,
+          ),
+        );
+      });
+    }
+
+    test('wraps other FirebaseAuthException errors', () async {
+      when(() => user.linkWithCredential(any()))
+          .thenThrow(FirebaseAuthException(code: 'network-request-failed'));
+
+      final result = await facade.linkWithCredential(credential: pending);
+
+      expect(
+        result.toNullable(),
+        isA<FirebaseAuthRawException>().having(
+          (e) => e.innerCode,
+          'innerCode',
+          'network-request-failed',
+        ),
+      );
     });
   });
 

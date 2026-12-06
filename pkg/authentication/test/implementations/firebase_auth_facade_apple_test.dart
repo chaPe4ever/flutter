@@ -205,6 +205,76 @@ void main() {
       expect(result, authLeft<User?>(const AuthCanceledByUserException()));
     });
 
+    test('maps account-exists-with-different-credential to '
+        'AuthAccountExistsWithDifferentCredentialException', () async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(_appleChannel, (call) async {
+            if (call.method == 'performAuthorizationRequest') {
+              return {
+                'type': 'appleid',
+                'authorizationCode': 'auth-code',
+                'identityToken': 'identity-token',
+              };
+            }
+            return null;
+          });
+      final updated = OAuthProvider('apple.com')
+          .credential(idToken: 'updated-token');
+      when(() => firebaseAuth.signInWithCredential(any())).thenThrow(
+        FirebaseAuthException(
+          code: 'account-exists-with-different-credential',
+          email: 'user@example.com',
+          credential: updated,
+        ),
+      );
+
+      final result = await facade.signInWithApple();
+
+      expect(
+        result.swap().toOption().toNullable(),
+        isA<AuthAccountExistsWithDifferentCredentialException>()
+            .having((e) => e.email, 'email', 'user@example.com')
+            .having((e) => e.pendingCredential, 'pendingCredential', updated),
+      );
+    });
+
+    test(
+      'falls back to the apple credential when firebase carries none',
+      () async {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(_appleChannel, (call) async {
+              if (call.method == 'performAuthorizationRequest') {
+                return {
+                  'type': 'appleid',
+                  'authorizationCode': 'auth-code',
+                  'identityToken': 'identity-token',
+                };
+              }
+              return null;
+            });
+        when(() => firebaseAuth.signInWithCredential(any())).thenThrow(
+          FirebaseAuthException(
+            code: 'account-exists-with-different-credential',
+          ),
+        );
+
+        final result = await facade.signInWithApple();
+
+        expect(
+          result.swap().toOption().toNullable(),
+          isA<AuthAccountExistsWithDifferentCredentialException>()
+              .having((e) => e.email, 'email', isNull)
+              .having(
+                (e) => e.pendingCredential,
+                'pendingCredential',
+                isA<OAuthCredential>()
+                    .having((c) => c.providerId, 'providerId', 'apple.com')
+                    .having((c) => c.idToken, 'idToken', 'identity-token'),
+              ),
+        );
+      },
+    );
+
     test('maps other firebase errors to AuthServerErrorException', () async {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(_appleChannel, (call) async {

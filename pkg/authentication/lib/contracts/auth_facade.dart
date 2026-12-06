@@ -70,6 +70,10 @@ abstract interface class AuthFacade {
     required Password password,
   });
 
+  Future<Option<AuthenticationEx>> linkWithCredential({
+    required AuthCredential credential,
+  });
+
   /// Self explained
   Future<Either<AuthenticationEx, String>> get idToken;
 
