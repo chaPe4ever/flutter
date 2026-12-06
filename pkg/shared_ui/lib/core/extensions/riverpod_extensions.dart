@@ -17,7 +17,7 @@ extension WidgetRefEX on WidgetRef {
         FlavorEnum.stg => coreEx.messageKey.tr().append(
           '\nError: ${coreEx.innerError}',
         ),
-        FlavorEnum.prod || FlavorEnum.dev => coreEx.messageKey.tr(),
+        FlavorEnum.prod => coreEx.messageKey.tr(),
       };
 
       context ?? this.context.showSnackBar(text: text);

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:core/core.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -25,7 +27,15 @@ class _FakeLogger implements LoggerBase {
 class _FakeNetwork implements NetworkBase {
   new({this.connected = true});
 
-  final bool connected;
+  bool connected;
+  final List<VoidCallback> onlineListeners = [];
+
+  void goOnline() {
+    connected = true;
+    for (final listener in List.of(onlineListeners)) {
+      listener();
+    }
+  }
 
   @override
   Future<bool> get isConnected async => connected;
@@ -37,10 +47,25 @@ class _FakeNetwork implements NetworkBase {
   void dispose() {}
 
   @override
-  void addListener({VoidCallback? onOnline, VoidCallback? onOffline}) {}
+  void addListener({VoidCallback? onOnline, VoidCallback? onOffline}) {
+    if (onOnline != null) {
+      onlineListeners.add(onOnline);
+    }
+  }
 
   @override
-  void removeListener({VoidCallback? onOnline, VoidCallback? onOffline}) {}
+  void removeListener({VoidCallback? onOnline, VoidCallback? onOffline}) {
+    onlineListeners.remove(onOnline);
+  }
+}
+
+class _LateAnswerNetwork extends _FakeNetwork {
+  new() : super(connected: false);
+
+  final answer = Completer<bool>();
+
+  @override
+  Future<bool> get isConnected => answer.future;
 }
 
 void main() {
@@ -369,6 +394,21 @@ void main() {
   });
 
   group('streamTryCatch', () {
+    late StreamController<int> source;
+    late int subscriptions;
+
+    setUp(() {
+      source = StreamController<int>.broadcast();
+      subscriptions = 0;
+    });
+
+    tearDown(() => source.close());
+
+    Stream<int> subscribe() {
+      subscriptions++;
+      return source.stream;
+    }
+
     test('yields values when online', () async {
       final stream = streamTryCatch<int>(
         () => Stream.fromIterable([1, 2]),
@@ -377,20 +417,142 @@ void main() {
       await expectLater(stream, emitsInOrder([1, 2]));
     });
 
-    test('throws NoNetworkException when offline', () async {
-      final stream = streamTryCatch<int>(
-        () => Stream.value(1),
-        network: _FakeNetwork(connected: false),
-      );
-      await expectLater(stream, emitsError(isA<NoNetworkException>()));
+    test('subscribes at once while online', () async {
+      final network = _FakeNetwork();
+      final events = <Object?>[];
+      final sub = streamTryCatch(
+        subscribe,
+        network: network,
+      ).listen(events.add, onError: events.add);
+      addTearDown(sub.cancel);
+      await pumpEventQueue();
+
+      source.add(1);
+      await pumpEventQueue();
+
+      expect(events, [1]);
+      expect(subscriptions, 1);
+      expect(network.onlineListeners, isEmpty);
     });
 
-    test('wraps stream errors as CoreException when online', () async {
-      final stream = streamTryCatch<int>(
-        () => Stream<int>.error(StateError('x'), StackTrace.current),
-        network: _FakeNetwork(),
+    test('reports offline, then subscribes once on reconnect', () async {
+      final network = _FakeNetwork(connected: false);
+      final events = <Object?>[];
+      final sub = streamTryCatch(
+        subscribe,
+        network: network,
+      ).listen(events.add, onError: events.add);
+      addTearDown(sub.cancel);
+      await pumpEventQueue();
+      expect(events.single, isA<NoNetworkException>());
+      expect(subscriptions, 0);
+
+      network
+        ..goOnline()
+        ..goOnline();
+      await pumpEventQueue();
+      source.add(2);
+      await pumpEventQueue();
+
+      expect(events.last, 2);
+      expect(subscriptions, 1);
+      expect(network.onlineListeners, isEmpty);
+    });
+
+    test('stops waiting for a reconnect once cancelled', () async {
+      final network = _FakeNetwork(connected: false);
+      final sub = streamTryCatch(
+        subscribe,
+        network: network,
+      ).listen((_) {}, onError: (_) {});
+      await pumpEventQueue();
+
+      await sub.cancel();
+      network.goOnline();
+      await pumpEventQueue();
+
+      expect(subscriptions, 0);
+      expect(network.onlineListeners, isEmpty);
+    });
+
+    test(
+      'does not subscribe when cancelled before the check answers',
+      () async {
+        final network = _LateAnswerNetwork();
+        final events = <Object?>[];
+        final sub = streamTryCatch(
+          subscribe,
+          network: network,
+        ).listen(events.add, onError: events.add);
+        await pumpEventQueue();
+
+        await sub.cancel();
+        network.answer.complete(true);
+        await pumpEventQueue();
+
+        expect(subscriptions, 0);
+        expect(events, isEmpty);
+      },
+    );
+
+    test(
+      'reports no offline error when the link returned during the check',
+      () async {
+        final network = _LateAnswerNetwork();
+        final events = <Object?>[];
+        final sub = streamTryCatch(
+          subscribe,
+          network: network,
+        ).listen(events.add, onError: events.add);
+        addTearDown(sub.cancel);
+        await pumpEventQueue();
+
+        network.goOnline();
+        network.answer.complete(false);
+        await pumpEventQueue();
+        source.add(3);
+        await pumpEventQueue();
+
+        expect(events, [3]);
+        expect(subscriptions, 1);
+      },
+    );
+
+    test('reports a callback that throws as a stream error', () async {
+      await expectLater(
+        streamTryCatch<int>(
+          () => throw StateError('boom'),
+          network: _FakeNetwork(),
+        ),
+        emitsError(isA<UnknownCoreException>()),
       );
-      await expectLater(stream, emitsError(isA<CoreException>()));
+    });
+
+    test('maps source errors and ends with the source', () async {
+      final ended = Completer<void>();
+      final events = <Object?>[];
+      streamTryCatch(
+        subscribe,
+        network: _FakeNetwork(),
+      ).listen(events.add, onError: events.add, onDone: ended.complete);
+      await pumpEventQueue();
+
+      source.addError(StateError('boom'));
+      await source.close();
+      await ended.future;
+
+      expect(events.single, isA<UnknownCoreException>());
+    });
+
+    test('passes a CoreException from the source through as is', () async {
+      const offline = NoNetworkException();
+      await expectLater(
+        streamTryCatch<int>(
+          () => Stream<int>.error(offline),
+          network: _FakeNetwork(),
+        ),
+        emitsError(same(offline)),
+      );
     });
   });
 

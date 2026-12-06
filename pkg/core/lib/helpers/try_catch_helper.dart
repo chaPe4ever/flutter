@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:core/core.dart';
 
 /// A generic try catch helper function.
@@ -267,25 +269,46 @@ Future<T> futureTryCatch<T>(
   }
 }
 
-/// Future Either try catch helper function.
 Stream<T> streamTryCatch<T>(
   Stream<T> Function() cb, {
   required NetworkBase network,
-}) async* {
-  if (await network.isConnected) {
-    yield* cb().handleError((Object e, StackTrace st) {
-      final error = e.toCoreException();
+}) {
+  late final StreamController<T> controller;
+  StreamSubscription<T>? source;
+  var cancelled = false;
 
-      Log.error(
-        'Error: $e, innerError: ${error.innerError}, '
-        'inner msg: ${error.innerMessage}',
-        st: st,
-      );
-      throw error;
-    });
-  } else {
-    throw const NoNetworkException();
+  Stream<T> live() async* {
+    yield* cb();
   }
+
+  void start() {
+    network.removeListener(onOnline: start);
+    if (source != null || cancelled) {
+      return;
+    }
+    source = live().withCoreErrors().listen(
+      controller.add,
+      onError: controller.addError,
+      onDone: controller.close,
+    );
+  }
+
+  controller = StreamController<T>(
+    onListen: () async {
+      network.addListener(onOnline: start);
+      if (await network.isConnected) {
+        start();
+      } else if (source == null && !cancelled) {
+        controller.addError(const NoNetworkException());
+      }
+    },
+    onCancel: () {
+      cancelled = true;
+      network.removeListener(onOnline: start);
+      return source?.cancel();
+    },
+  );
+  return controller.stream;
 }
 
 // Private methods
