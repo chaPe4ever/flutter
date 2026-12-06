@@ -8,3 +8,4 @@ export 'package:core/extensions/riverpod_extension.dart';
 export 'package:core/extensions/signal_extensions.dart';
 export 'package:core/extensions/snapshot_extensions.dart';
 export 'package:core/extensions/stack_trace_extensions.dart';
+export 'package:core/extensions/stream_extensions.dart';

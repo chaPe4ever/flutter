@@ -32,7 +32,7 @@ void main() {
     testWidgets('listenAndShowSnackBarOnError shows snackbar on failure', (
       tester,
     ) async {
-      await _initFlavor('dev');
+      await _initFlavor('prod');
       late ProviderContainer container;
       container = await pumpSharedUiWidget(
         tester,
