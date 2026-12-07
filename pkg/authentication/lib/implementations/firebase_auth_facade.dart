@@ -7,6 +7,7 @@ import 'package:authentication/utils/helpers.dart';
 import 'package:authentication/utils/value_objects.dart';
 import 'package:core/core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart' hide generateNonce;
 
 /// Firebase authentication facade implementation
@@ -499,6 +500,65 @@ final class FirebaseAuthFacade implements AuthFacade {
     }
   }
 
+  @override
+  Future<Option<AuthenticationEx>> revokeAppleSignIn() async {
+    final currentUser = _firebaseAuth.currentUser;
+    if (currentUser == null) {
+      return some(const NoSignedInUserException());
+    }
+    if (defaultTargetPlatform != TargetPlatform.iOS ||
+        !currentUser.hasAppleProvider) {
+      return none();
+    }
+    try {
+      final reauthenticated = await currentUser.reauthenticateWithProvider(
+        AppleAuthProvider(),
+      );
+      final code = reauthenticated.additionalUserInfo?.authorizationCode;
+      if (code == null || code.isEmpty) {
+        _logger.e('Apple re-authentication returned no authorization code');
+        return some(const AuthServerErrorException());
+      }
+      await _firebaseAuth.revokeTokenWithAuthorizationCode(code);
+      return none();
+    } on FirebaseAuthException catch (e, st) {
+      _logger.e(
+        'Apple token revocation failed: ${e.message ?? ''}, code: ${e.code}',
+        e: e,
+        st: st,
+      );
+      return some(_revokeFailure(e, st));
+    }
+  }
+
+  static AuthenticationEx _revokeFailure(
+    FirebaseAuthException e,
+    StackTrace st,
+  ) {
+    if (_appleCanceledCodes.contains(e.code)) {
+      return AuthCanceledByUserException(
+        innerError: e,
+        innerMessage: e.message,
+        innerCode: e.code,
+        st: st,
+      );
+    }
+    if (e.code == _userMismatch) {
+      return AuthUserMismatchException(
+        innerError: e,
+        innerMessage: e.message,
+        innerCode: e.code,
+        st: st,
+      );
+    }
+    return FirebaseAuthRawException(
+      innerError: e,
+      innerMessage: e.message,
+      innerCode: e.code,
+      st: st,
+    );
+  }
+
   static const _accountExistsWithDifferentCredential =
       'account-exists-with-different-credential';
 
@@ -506,6 +566,14 @@ final class FirebaseAuthFacade implements AuthFacade {
     'invalid-credential',
     'credential-already-in-use',
   };
+
+  static const _appleCanceledCodes = {
+    'canceled',
+    'web-context-canceled',
+    'user-cancelled',
+  };
+
+  static const _userMismatch = 'user-mismatch';
 
   static AuthAccountExistsWithDifferentCredentialException _accountExists(
     FirebaseAuthException e,
@@ -649,5 +717,10 @@ extension UserX on User {
     return providerData.any(
       (info) => info.providerId != emailPasswordProviderId,
     );
+  }
+
+  bool get hasAppleProvider {
+    const appleProviderId = 'apple.com';
+    return providerData.any((info) => info.providerId == appleProviderId);
   }
 }

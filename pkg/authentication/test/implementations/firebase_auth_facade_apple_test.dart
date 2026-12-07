@@ -1,6 +1,7 @@
 import 'package:authentication/exceptions/auth_exceptions.dart';
 import 'package:authentication/implementations/firebase_auth_facade.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -293,6 +294,144 @@ void main() {
       final result = await facade.signInWithApple();
 
       expect(result, authLeft<User?>(const AuthServerErrorException()));
+    });
+  });
+
+  group('revokeAppleSignIn', () {
+    late MockUserCredential reauthenticated;
+    late MockAdditionalUserInfo additional;
+
+    MockUserInfo providerOf(String providerId) {
+      final info = MockUserInfo();
+      when(() => info.providerId).thenReturn(providerId);
+      return info;
+    }
+
+    setUp(() {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      reauthenticated = MockUserCredential();
+      additional = MockAdditionalUserInfo();
+      when(() => additional.authorizationCode).thenReturn('fresh-code');
+      when(() => reauthenticated.additionalUserInfo).thenReturn(additional);
+      final providers = [
+        providerOf('password'),
+        providerOf(AppleAuthProvider.PROVIDER_ID),
+      ];
+      when(() => user.providerData).thenReturn(providers);
+      when(() => user.reauthenticateWithProvider(any()))
+          .thenAnswer((_) async => reauthenticated);
+      when(() => firebaseAuth.revokeTokenWithAuthorizationCode(any()))
+          .thenAnswer((_) async {});
+    });
+
+    tearDown(() => debugDefaultTargetPlatformOverride = null);
+
+    test('returns NoSignedInUserException when signed out', () async {
+      when(() => firebaseAuth.currentUser).thenReturn(null);
+
+      expect(
+        await facade.revokeAppleSignIn(),
+        authSome(const NoSignedInUserException()),
+      );
+    });
+
+    test('does nothing for an account without Apple', () async {
+      final google = providerOf(GoogleAuthProvider.PROVIDER_ID);
+      when(() => user.providerData).thenReturn([google]);
+
+      expect(await facade.revokeAppleSignIn(), authNone());
+      verifyNever(() => user.reauthenticateWithProvider(any()));
+      verifyNever(() => firebaseAuth.revokeTokenWithAuthorizationCode(any()));
+    });
+
+    test('does nothing on Android', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+
+      expect(await facade.revokeAppleSignIn(), authNone());
+      verifyNever(() => user.reauthenticateWithProvider(any()));
+      verifyNever(() => firebaseAuth.revokeTokenWithAuthorizationCode(any()));
+    });
+
+    test(
+      'reauthenticates with Apple and revokes the fresh authorization code',
+      () async {
+        expect(await facade.revokeAppleSignIn(), authNone());
+
+        final provider =
+            verify(() => user.reauthenticateWithProvider(captureAny()))
+                    .captured
+                    .single
+                as AuthProvider;
+        expect(provider.providerId, AppleAuthProvider.PROVIDER_ID);
+        verify(
+          () => firebaseAuth.revokeTokenWithAuthorizationCode('fresh-code'),
+        ).called(1);
+      },
+    );
+
+    for (final code in [null, '']) {
+      test('returns AuthServerErrorException without a code ($code)', () async {
+        when(() => additional.authorizationCode).thenReturn(code);
+
+        expect(
+          await facade.revokeAppleSignIn(),
+          authSome(const AuthServerErrorException()),
+        );
+        verifyNever(() => firebaseAuth.revokeTokenWithAuthorizationCode(any()));
+        expect(logger.errorMessages, isNotEmpty);
+      });
+    }
+
+    for (final code in ['canceled', 'web-context-canceled', 'user-cancelled']) {
+      test('maps $code to AuthCanceledByUserException', () async {
+        when(() => user.reauthenticateWithProvider(any()))
+            .thenThrow(FirebaseAuthException(code: code));
+
+        final result = await facade.revokeAppleSignIn();
+
+        expect(
+          result.toNullable(),
+          isA<AuthCanceledByUserException>().having(
+            (e) => e.innerCode,
+            'innerCode',
+            code,
+          ),
+        );
+        verifyNever(() => firebaseAuth.revokeTokenWithAuthorizationCode(any()));
+      });
+    }
+
+    test('maps user-mismatch to AuthUserMismatchException', () async {
+      when(() => user.reauthenticateWithProvider(any()))
+          .thenThrow(FirebaseAuthException(code: 'user-mismatch'));
+
+      final result = await facade.revokeAppleSignIn();
+
+      expect(
+        result.toNullable(),
+        isA<AuthUserMismatchException>().having(
+          (e) => e.innerCode,
+          'innerCode',
+          'user-mismatch',
+        ),
+      );
+    });
+
+    test('wraps a failed revocation in FirebaseAuthRawException', () async {
+      when(() => firebaseAuth.revokeTokenWithAuthorizationCode(any()))
+          .thenThrow(FirebaseAuthException(code: 'invalid-credential'));
+
+      final result = await facade.revokeAppleSignIn();
+
+      expect(
+        result.toNullable(),
+        isA<FirebaseAuthRawException>().having(
+          (e) => e.innerCode,
+          'innerCode',
+          'invalid-credential',
+        ),
+      );
+      expect(logger.errorMessages, isNotEmpty);
     });
   });
 }

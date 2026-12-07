@@ -95,6 +95,19 @@ void main() {
       );
     });
 
+    test('revokeAppleSignIn succeeds for a signed-in user', () async {
+      expect(await facade.revokeAppleSignIn(), authNone());
+    });
+
+    test('revokeAppleSignIn returns no user when signed out', () async {
+      await facade.signOut();
+
+      expect(
+        await facade.revokeAppleSignIn(),
+        authSome(const NoSignedInUserException()),
+      );
+    });
+
     test('signOut clears the signed-in user', () async {
       expect(await facade.signOut(), authNone());
       expect(facade.getSignedInUser(), authUserNone());

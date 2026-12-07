@@ -74,6 +74,8 @@ abstract interface class AuthFacade {
     required AuthCredential credential,
   });
 
+  Future<Option<AuthenticationEx>> revokeAppleSignIn();
+
   /// Self explained
   Future<Either<AuthenticationEx, String>> get idToken;
 

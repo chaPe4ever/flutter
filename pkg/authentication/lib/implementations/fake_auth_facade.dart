@@ -123,6 +123,10 @@ final class FakeAuthFacade implements AuthFacade {
       _user.value == null ? some(const NoSignedInUserException()) : none();
 
   @override
+  Future<Option<AuthenticationEx>> revokeAppleSignIn() async =>
+      _user.value == null ? some(const NoSignedInUserException()) : none();
+
+  @override
   Option<User> getSignedInUser() => optionOf(_user.value);
 
   @override

@@ -1,3 +1,9 @@
+## 3.0.0
+
+#### Breaking changes:
+
+* `AuthFacade` gains `revokeAppleSignIn()`; every implementation must add it. For a signed-in account with an `apple.com` provider on iOS it re-authenticates with Apple (`reauthenticateWithProvider(AppleAuthProvider())`, the native sheet) and revokes the fresh authorization code with `FirebaseAuth.revokeTokenWithAuthorizationCode`, as App Store guideline 5.1.1(v) asks before an account is deleted. It returns `none()` when the account has no Apple provider and on every other platform, `NoSignedInUserException` when signed out, `AuthCanceledByUserException` when the user dismisses the Apple sheet, the new `AuthUserMismatchException` when they confirm with a different Apple ID, `AuthServerErrorException` when Apple returns no authorization code, and `FirebaseAuthRawException` for any other Firebase error. `FakeAuthFacade` succeeds whenever a user is signed in.
+
 ## 2.0.0
 
 #### Breaking changes:
