@@ -1,3 +1,18 @@
+## 3.0.0
+
+#### Breaking changes:
+
+* `Debounce` has no `const` constructor any more: each instance owns its timer. Replace `const Debounce(...)` with `Debounce(...)`, and `static const` debouncers with `static final` (or an instance field).
+* `createDebouncedCallback` has no shared default debouncer: without `debounce:` each returned callback gets its own 180 ms `Debounce`. Passing `debounce: null` now debounces with that default instead of doing nothing.
+
+#### Fixes:
+
+* Debouncers no longer cancel each other. The timer was a static field, so scheduling any `Debounce` cancelled the pending callback of every other one in the app, such as a search query dropped by a button tap.
+
+#### What's new:
+
+* `Debounce.cancelAll()` cancels every pending debouncer, for test teardown. It replaces `const Debounce().cancel()`, which used to do that through the shared timer.
+
 ## 2.0.0
 
 #### Breaking changes:
