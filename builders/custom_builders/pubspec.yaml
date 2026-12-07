@@ -13,7 +13,7 @@ dependencies:
   custom_annotations:
     git:
       url: https://github.com/chaPe4ever/flutter
-      ref: main
+      ref: develop
       path: builders/custom_annotations
   source_gen: ">=3.1.0 <5.0.0"
 

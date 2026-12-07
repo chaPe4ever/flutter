@@ -19,7 +19,7 @@ dependencies:
   custom_annotations:
     git:
       url: https://github.com/chaPe4ever/flutter
-      ref: main
+      ref: develop
       path: builders/custom_annotations
   dartz: ^0.10.1
   device_info_plus: ^13.2.0
@@ -70,7 +70,7 @@ dev_dependencies:
   custom_builders:
     git:
       url: https://github.com/chaPe4ever/flutter
-      ref: main
+      ref: develop
       path: builders/custom_builders
   fake_cloud_firestore: ^4.5.0
   # TODO: custom_lint still lags analyzer 13 (riverpod_generator 4.0.10 / freezed 4).
