@@ -236,3 +236,13 @@ final class AuthLinkCredentialExpiredException extends AuthenticationEx {
     super.st,
   });
 }
+
+final class AuthUserMismatchException extends AuthenticationEx {
+  const new({
+    super.messageKey = 'auth_user_mismatch_exception_message_key',
+    super.innerCode,
+    super.innerError,
+    super.innerMessage,
+    super.st,
+  });
+}

@@ -20,5 +20,6 @@
   "user-not-found": "Your account has been deleted, please contact us",
   "email_not_verified": "Please verify your email address to proceed",
   "auth_account_exists_with_different_credential_exception_message_key": "An account already uses this email address. Sign in to it once to add this sign-in method",
-  "auth_link_credential_expired_exception_message_key": "The sign-in took too long. Please start again"
+  "auth_link_credential_expired_exception_message_key": "The sign-in took too long. Please start again",
+  "auth_user_mismatch_exception_message_key": "Sign in with the Apple ID of this account"
 }

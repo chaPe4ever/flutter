@@ -65,6 +65,13 @@ void main() {
       );
     });
 
+    test('AuthUserMismatchException uses its message key', () {
+      expect(
+        const AuthUserMismatchException().messageKey,
+        'auth_user_mismatch_exception_message_key',
+      );
+    });
+
     test('includes inner details when present', () {
       expect(
         const FirebaseAuthRawException(
