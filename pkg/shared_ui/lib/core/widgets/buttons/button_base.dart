@@ -208,7 +208,7 @@ abstract class ElevatedButtonBase extends ButtonBase {
   /// EdgeInsets for the button.
   EdgeInsets? padding(BuildContext context);
 
-  static const _debounce = Debounce();
+  static final _debounce = Debounce();
 
   @override
   Widget build(BuildContext context) {
@@ -292,7 +292,7 @@ abstract class OutlineButtonBase extends ButtonBase {
   /// EdgeInsets for the button.
   EdgeInsets? padding(BuildContext context) => null;
 
-  static const _debounce = Debounce();
+  static final _debounce = Debounce();
 
   @override
   Widget build(BuildContext context) {
@@ -368,7 +368,7 @@ abstract class IconButtonBase extends ButtonBase {
   /// Size for the icon button.
   double? size(BuildContext context);
 
-  static const _debounce = Debounce();
+  static final _debounce = Debounce();
 
   @override
   Widget build(BuildContext context) {
