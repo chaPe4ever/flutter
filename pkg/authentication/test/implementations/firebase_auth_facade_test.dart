@@ -226,23 +226,60 @@ void main() {
       expect(result, authRight<User?>(null));
     });
 
-    test('maps popup cancellation to AuthCanceledByUserException', () async {
-      when(() => firebaseAuth.signInWithProvider(any()))
-          .thenThrow(FirebaseAuthException(code: 'popup-closed-by-user'));
+    final cancellations = {
+      'ios web context': FirebaseAuthException(code: 'web-context-cancelled'),
+      'android web context': FirebaseAuthException(
+        code: 'web-context-canceled',
+      ),
+      'android user cancelled': FirebaseAuthException(code: 'user-cancelled'),
+      'web popup': FirebaseAuthException(code: 'popup-closed-by-user'),
+      'ios denied consent': FirebaseAuthException(
+        code: 'web-user-interaction-failure',
+        message:
+            'The app verification process has failed, print and inspect the '
+            'error details for more information [ [auth/user-cancelled] - '
+            'The user did not grant your application the permissions it '
+            'requested.',
+      ),
+    };
 
-      final result = await facade.signInWithGoogle();
+    for (final MapEntry(key: shape, value: error) in cancellations.entries) {
+      test('maps the $shape cancellation to AuthCanceledByUserException '
+          'and logs it at debug', () async {
+        when(() => firebaseAuth.signInWithProvider(any())).thenThrow(error);
 
-      expect(result, authLeft<User?>(const AuthCanceledByUserException()));
-    });
+        final result = await facade.signInWithGoogle();
 
-    test('maps other google errors to AuthServerErrorException', () async {
-      when(() => firebaseAuth.signInWithProvider(any()))
-          .thenThrow(FirebaseAuthException(code: 'network-request-failed'));
+        expect(result, authLeft<User?>(const AuthCanceledByUserException()));
+        expect(logger.errorMessages, isEmpty);
+        expect(logger.debugMessages, isNotEmpty);
+      });
+    }
 
-      final result = await facade.signInWithGoogle();
+    final serverErrors = {
+      'network failure': FirebaseAuthException(code: 'network-request-failed'),
+      'web interaction failure without a cancel': FirebaseAuthException(
+        code: 'web-user-interaction-failure',
+        message:
+            'The app verification process has failed [ [auth/internal-error] '
+            '- An internal error has occurred.',
+      ),
+      'web interaction failure without a message': FirebaseAuthException(
+        code: 'web-user-interaction-failure',
+      ),
+    };
 
-      expect(result, authLeft<User?>(const AuthServerErrorException()));
-    });
+    for (final MapEntry(key: shape, value: error) in serverErrors.entries) {
+      test('maps the $shape to AuthServerErrorException and logs it as an '
+          'error', () async {
+        when(() => firebaseAuth.signInWithProvider(any())).thenThrow(error);
+
+        final result = await facade.signInWithGoogle();
+
+        expect(result, authLeft<User?>(const AuthServerErrorException()));
+        expect(logger.errorMessages, isNotEmpty);
+      });
+    }
 
     test('maps account-exists-with-different-credential to '
         'AuthAccountExistsWithDifferentCredentialException', () async {
