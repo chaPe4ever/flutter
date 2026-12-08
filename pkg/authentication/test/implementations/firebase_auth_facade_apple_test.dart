@@ -204,6 +204,8 @@ void main() {
       final result = await facade.signInWithApple();
 
       expect(result, authLeft<User?>(const AuthCanceledByUserException()));
+      expect(logger.errorMessages, isEmpty);
+      expect(logger.debugMessages, isNotEmpty);
     });
 
     test('maps account-exists-with-different-credential to '
@@ -294,6 +296,7 @@ void main() {
       final result = await facade.signInWithApple();
 
       expect(result, authLeft<User?>(const AuthServerErrorException()));
+      expect(logger.errorMessages, isNotEmpty);
     });
   });
 
@@ -382,7 +385,12 @@ void main() {
       });
     }
 
-    for (final code in ['canceled', 'web-context-canceled', 'user-cancelled']) {
+    for (final code in [
+      'canceled',
+      'web-context-canceled',
+      'web-context-cancelled',
+      'user-cancelled',
+    ]) {
       test('maps $code to AuthCanceledByUserException', () async {
         when(() => user.reauthenticateWithProvider(any()))
             .thenThrow(FirebaseAuthException(code: code));
@@ -398,6 +406,8 @@ void main() {
           ),
         );
         verifyNever(() => firebaseAuth.revokeTokenWithAuthorizationCode(any()));
+        expect(logger.errorMessages, isEmpty);
+        expect(logger.debugMessages, isNotEmpty);
       });
     }
 

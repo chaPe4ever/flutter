@@ -144,14 +144,15 @@ final class FirebaseAuthFacade implements AuthFacade {
       _logger.e('Apple sign in failed: ${e.message}', e: e);
       return left(const AuthServerErrorException());
     } on FirebaseAuthException catch (e, st) {
+      if (_isCanceledByUser(e)) {
+        _logger.d('Apple sign in canceled by the user, code: ${e.code}', e: e);
+        return left(const AuthCanceledByUserException());
+      }
       _logger.e(
         'Firebase auth error: ${e.message ?? ''}, code: ${e.code}',
         e: e,
         st: st,
       );
-      if (e.code == 'canceled' || e.code == 'user-cancelled') {
-        return left(const AuthCanceledByUserException());
-      }
       if (e.code == _accountExistsWithDifferentCredential) {
         return left(
           _accountExists(
@@ -239,12 +240,11 @@ final class FirebaseAuthFacade implements AuthFacade {
 
       return right(isNewUser ? _firebaseAuth.currentUser : null);
     } on FirebaseAuthException catch (e, st) {
-      _logger.e(e.message ?? '', e: e, st: st);
-      if (e.code == 'web-context-canceled' ||
-          e.code == 'web-context-cancelled' ||
-          e.code == 'popup-closed-by-user') {
+      if (_isCanceledByUser(e)) {
+        _logger.d('Google sign in canceled by the user, code: ${e.code}', e: e);
         return left(const AuthCanceledByUserException());
       }
+      _logger.e(e.message ?? '', e: e, st: st);
       if (e.code == _accountExistsWithDifferentCredential) {
         return left(_accountExists(e, st, pendingCredential: e.credential));
       }
@@ -522,12 +522,20 @@ final class FirebaseAuthFacade implements AuthFacade {
       await _firebaseAuth.revokeTokenWithAuthorizationCode(code);
       return none();
     } on FirebaseAuthException catch (e, st) {
-      _logger.e(
-        'Apple token revocation failed: ${e.message ?? ''}, code: ${e.code}',
-        e: e,
-        st: st,
-      );
-      return some(_revokeFailure(e, st));
+      final failure = _revokeFailure(e, st);
+      if (failure is AuthCanceledByUserException) {
+        _logger.d(
+          'Apple token revocation canceled by the user, code: ${e.code}',
+          e: e,
+        );
+      } else {
+        _logger.e(
+          'Apple token revocation failed: ${e.message ?? ''}, code: ${e.code}',
+          e: e,
+          st: st,
+        );
+      }
+      return some(failure);
     }
   }
 
@@ -535,7 +543,7 @@ final class FirebaseAuthFacade implements AuthFacade {
     FirebaseAuthException e,
     StackTrace st,
   ) {
-    if (_appleCanceledCodes.contains(e.code)) {
+    if (_isCanceledByUser(e)) {
       return AuthCanceledByUserException(
         innerError: e,
         innerMessage: e.message,
@@ -567,11 +575,22 @@ final class FirebaseAuthFacade implements AuthFacade {
     'credential-already-in-use',
   };
 
-  static const _appleCanceledCodes = {
+  static const _canceledByUserCodes = {
     'canceled',
-    'web-context-canceled',
     'user-cancelled',
+    'web-context-canceled',
+    'web-context-cancelled',
+    'popup-closed-by-user',
   };
+
+  static const _webUserInteractionFailure = 'web-user-interaction-failure';
+
+  static const _userCancelledWebReason = 'auth/user-cancelled';
+
+  static bool _isCanceledByUser(FirebaseAuthException e) =>
+      _canceledByUserCodes.contains(e.code) ||
+      (e.code == _webUserInteractionFailure &&
+          (e.message?.contains(_userCancelledWebReason) ?? false));
 
   static const _userMismatch = 'user-mismatch';
 
