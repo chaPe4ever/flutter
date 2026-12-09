@@ -37,10 +37,12 @@ final class NetworkImpl implements NetworkBase {
   }
 
   NetworkStatus _statusFromResults(List<ConnectivityResult> results) {
-    if (results.isEmpty) {
-      return NetworkStatus.offline;
-    }
-    return getStatusFromResult(results.last);
+    final connected = results.firstWhereOrNull(
+      (result) => result != ConnectivityResult.none,
+    );
+    return connected == null
+        ? NetworkStatus.offline
+        : getStatusFromResult(connected);
   }
 
   void _publish(NetworkStatus status) {
@@ -71,9 +73,9 @@ final class NetworkImpl implements NetworkBase {
       if (connectivityResults.isEmpty) {
         return true;
       }
-      return connectivityResults.any(
-        (result) => result != ConnectivityResult.none,
-      );
+      final status = _statusFromResults(connectivityResults);
+      _publish(status);
+      return status != NetworkStatus.offline;
     } on Exception catch (e) {
       debugPrint('Error checking connectivity: $e');
       return false;
