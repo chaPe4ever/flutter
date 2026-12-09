@@ -9,17 +9,11 @@ final class NetworkImpl implements NetworkBase {
   new({required this._connectivity})
     : _connectionStatusController =
           StreamController<NetworkStatus>.broadcast() {
-    // Initialize with current connectivity status
     _initConnectivity();
 
-    // Listen for connectivity changes
-    _subscription = _connectivity.onConnectivityChanged.listen((results) {
-      if (results.isNotEmpty) {
-        _connectionStatusController.add(getStatusFromResult(results.last));
-      } else {
-        _connectionStatusController.add(NetworkStatus.offline);
-      }
-    });
+    _subscription = _connectivity.onConnectivityChanged.listen(
+      (results) => _publish(_statusFromResults(results)),
+    );
   }
 
   // Fields
@@ -31,21 +25,40 @@ final class NetworkImpl implements NetworkBase {
   final Set<VoidCallback> _onlineCallbacks = {};
   final Set<VoidCallback> _offlineCallbacks = {};
 
-  // Single subscription that notifies all callbacks
-  StreamSubscription<NetworkStatus>? _statusSubscription;
+  bool? _online;
 
-  // Initialize with current connectivity status
   Future<void> _initConnectivity() async {
     try {
-      final results = await _connectivity.checkConnectivity();
-      if (results.isNotEmpty) {
-        _connectionStatusController.add(getStatusFromResult(results.last));
-      } else {
-        _connectionStatusController.add(NetworkStatus.offline);
-      }
+      _publish(_statusFromResults(await _connectivity.checkConnectivity()));
     } on Exception catch (e) {
       debugPrint('Error checking initial connectivity: $e');
-      _connectionStatusController.add(NetworkStatus.offline);
+      _publish(NetworkStatus.offline);
+    }
+  }
+
+  NetworkStatus _statusFromResults(List<ConnectivityResult> results) {
+    if (results.isEmpty) {
+      return NetworkStatus.offline;
+    }
+    return getStatusFromResult(results.last);
+  }
+
+  void _publish(NetworkStatus status) {
+    if (_connectionStatusController.isClosed) {
+      return;
+    }
+    _connectionStatusController.add(status);
+    final online = status != NetworkStatus.offline;
+    final previous = _online;
+    _online = online;
+    if (previous == online) {
+      return;
+    }
+    final callbacks = online ? _onlineCallbacks : _offlineCallbacks;
+    for (final callback in Set<VoidCallback>.of(callbacks)) {
+      if (callbacks.contains(callback)) {
+        callback();
+      }
     }
   }
 
@@ -89,45 +102,14 @@ final class NetworkImpl implements NetworkBase {
       'At least one of onOnline or onOffline must be provided',
     );
 
-    // Add callbacks to appropriate sets
     if (onOnline != null) _onlineCallbacks.add(onOnline);
     if (onOffline != null) _offlineCallbacks.add(onOffline);
-
-    // Initialize the single subscription if it doesn't exist
-    final statusStream = _connectionStatusController.stream.distinct();
-    _statusSubscription ??= statusStream.listen((network) {
-      if (network case NetworkStatus.offline) {
-        // Create a defensive copy to avoid concurrent modification
-        final callbacksCopy = Set<VoidCallback>.from(_offlineCallbacks);
-        for (final callback in callbacksCopy) {
-          // Check if the callback is still in the original set before calling
-          if (_offlineCallbacks.contains(callback)) {
-            callback();
-          }
-        }
-      } else {
-        // Create a defensive copy to avoid concurrent modification
-        final callbacksCopy = Set<VoidCallback>.from(_onlineCallbacks);
-        for (final callback in callbacksCopy) {
-          // Check if the callback is still in the original set before calling
-          if (_onlineCallbacks.contains(callback)) {
-            callback();
-          }
-        }
-      }
-    });
   }
 
   @override
   void removeListener({VoidCallback? onOnline, VoidCallback? onOffline}) {
     if (onOnline != null) _onlineCallbacks.remove(onOnline);
     if (onOffline != null) _offlineCallbacks.remove(onOffline);
-
-    // Cancel subscription if no more callbacks
-    if (_onlineCallbacks.isEmpty && _offlineCallbacks.isEmpty) {
-      _statusSubscription?.cancel();
-      _statusSubscription = null;
-    }
   }
 
   // Remove all listeners
@@ -135,8 +117,6 @@ final class NetworkImpl implements NetworkBase {
   void clearStatusChangeListeners() {
     _onlineCallbacks.clear();
     _offlineCallbacks.clear();
-    _statusSubscription?.cancel();
-    _statusSubscription = null;
   }
 
   @override
