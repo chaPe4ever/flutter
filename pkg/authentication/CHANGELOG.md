@@ -1,3 +1,9 @@
+## 3.0.2
+
+#### Fixes:
+
+* `reAuthenticateWithPassword` returns `InvalidPasswordException` for `invalid-credential` and `INVALID_LOGIN_CREDENTIALS` as well as `wrong-password`, so a wrong current password reads "Invalid password" instead of a raw Firebase error now that re-authentication returns `invalid-credential`. Both facades share the code check with `signInWithEmailAndPassword` through the new `FirebaseAuthExceptionCodes` extension; `FakeAuthFacade` maps the same codes.
+
 ## 3.0.1
 
 #### Fixes:

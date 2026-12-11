@@ -606,15 +606,21 @@ void main() {
       );
     });
 
-    test('reAuthenticateWithPassword maps wrong-password', () async {
-      when(() => user.reauthenticateWithCredential(any()))
-          .thenThrow(FirebaseAuthException(code: 'wrong-password'));
+    for (final code in [
+      'wrong-password',
+      'invalid-credential',
+      'INVALID_LOGIN_CREDENTIALS',
+    ]) {
+      test('reAuthenticateWithPassword maps $code', () async {
+        when(() => user.reauthenticateWithCredential(any()))
+            .thenThrow(FirebaseAuthException(code: code));
 
-      expect(
-        await facade.reAuthenticateWithPassword(password: validPassword()),
-        authSome(const InvalidPasswordException()),
-      );
-    });
+        expect(
+          await facade.reAuthenticateWithPassword(password: validPassword()),
+          authSome(const InvalidPasswordException()),
+        );
+      });
+    }
 
     test('reAuthenticateWithPassword succeeds', () async {
       expect(

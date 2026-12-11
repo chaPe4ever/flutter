@@ -422,17 +422,23 @@ void main() {
       );
     });
 
-    test('reAuthenticateWithPassword maps wrong password', () async {
-      final facadeWithThrowingUser = FakeAuthFacade.withUser(
-        _ReauthThrowingFakeUser(FirebaseAuthException(code: 'wrong-password')),
-      );
+    for (final code in [
+      'wrong-password',
+      'invalid-credential',
+      'INVALID_LOGIN_CREDENTIALS',
+    ]) {
+      test('reAuthenticateWithPassword maps $code', () async {
+        final facadeWithThrowingUser = FakeAuthFacade.withUser(
+          _ReauthThrowingFakeUser(FirebaseAuthException(code: code)),
+        );
 
-      final result = await facadeWithThrowingUser.reAuthenticateWithPassword(
-        password: validPassword(),
-      );
+        final result = await facadeWithThrowingUser.reAuthenticateWithPassword(
+          password: validPassword(),
+        );
 
-      expect(result, authSome(const InvalidPasswordException()));
-    });
+        expect(result, authSome(const InvalidPasswordException()));
+      });
+    }
 
     test('idToken wraps FirebaseAuthException', () async {
       final facadeWithThrowingUser = FakeAuthFacade.withUser(
