@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:authentication/contracts/auth_facade.dart';
 import 'package:authentication/exceptions/auth_exceptions.dart';
+import 'package:authentication/utils/firebase_auth_exception_codes.dart';
 import 'package:authentication/utils/firebase_auth_try_catch.dart';
 import 'package:authentication/utils/helpers.dart';
 import 'package:authentication/utils/value_objects.dart';
@@ -186,10 +187,7 @@ final class FirebaseAuthFacade implements AuthFacade {
       }
       return none();
     } on FirebaseAuthException catch (e, st) {
-      if (e.code.contains('user-not-found') ||
-          e.code.contains('wrong-password') ||
-          e.code.contains('invalid-credential') ||
-          e.code.contains('INVALID_LOGIN_CREDENTIALS')) {
+      if (e.isUnknownUserOrRejectedPassword) {
         return some(const AuthInvalidEmailAndPasswordCombinationException());
       } else {
         _logger.e(e.message ?? '', e: e, st: st);
@@ -457,7 +455,7 @@ final class FirebaseAuthFacade implements AuthFacade {
       return none();
     } on FirebaseAuthException catch (e, st) {
       return some(
-        (e.code == 'wrong-password')
+        e.isRejectedPassword
             ? const InvalidPasswordException()
             : FirebaseAuthRawException(
                 innerError: e,
