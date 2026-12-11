@@ -1,6 +1,6 @@
 name: authentication
 description: An authentication pkg that used across projects
-version: 3.0.0
+version: 3.0.1
 # homepage: ''
 publish_to: "none"
 
@@ -38,7 +38,7 @@ dev_dependencies:
   freezed: ^4.0.1
   integration_test:
     sdk: flutter
-  json_serializable: ^6.9.5
+  json_serializable: ^6.15.2
   mockito: ^5.4.6
   mocktail: ^1.0.4
   riverpod_generator: ^4.0.10

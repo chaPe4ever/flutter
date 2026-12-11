@@ -1,3 +1,9 @@
+## 1.0.3
+
+#### Fixes:
+
+* `ElevatedButtonBase`, `OutlineButtonBase` and `IconButtonBase` keep one `Debounce` per button instead of one per class (`ButtonBase` is now a `HookWidget`). A tap on one button no longer drops a tap on another button of the same class within the debounce window, and a pending tap is cancelled when its button leaves the tree.
+
 ## 1.0.2
 
 #### Fixes:

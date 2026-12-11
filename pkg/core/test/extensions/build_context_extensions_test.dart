@@ -1,3 +1,5 @@
+import 'dart:ui' show DisplayFeature, DisplayFeatureState, DisplayFeatureType;
+
 import 'package:core/core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -39,6 +41,39 @@ void main() {
     expect(ctx.colorScheme, isNotNull);
     expect(ctx.themeData.brightness, Brightness.dark);
     expect(ctx.appImgTheme.color, Colors.black);
+  });
+
+  testWidgets('BuildContextX isFoldable is true only for a fold or a hinge', (
+    tester,
+  ) async {
+    Future<bool> isFoldableWith(List<DisplayFeature> features) async {
+      late bool isFoldable;
+      await tester.pumpWidget(
+        MediaQuery(
+          data: MediaQueryData(displayFeatures: features),
+          child: Builder(
+            builder: (context) {
+              isFoldable = context.isFoldable;
+              return const SizedBox();
+            },
+          ),
+        ),
+      );
+      return isFoldable;
+    }
+
+    DisplayFeature feature(DisplayFeatureType type) => DisplayFeature(
+      bounds: Rect.zero,
+      type: type,
+      state: type == DisplayFeatureType.cutout
+          ? DisplayFeatureState.unknown
+          : DisplayFeatureState.postureFlat,
+    );
+
+    expect(await isFoldableWith(const []), isFalse);
+    expect(await isFoldableWith([feature(DisplayFeatureType.cutout)]), isFalse);
+    expect(await isFoldableWith([feature(DisplayFeatureType.fold)]), isTrue);
+    expect(await isFoldableWith([feature(DisplayFeatureType.hinge)]), isTrue);
   });
 
   testWidgets('BuildContextX responsive picks width breakpoint', (

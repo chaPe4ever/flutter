@@ -1,3 +1,9 @@
+## 3.0.1
+
+#### Fixes:
+
+* `build_runner` builds again: every package's `json_serializable` floor is now `^6.15.2`, since 6.14 clashes with `source_helper` 1.4 (`toStringNonNullable` and `qualifiedName` defined in two extensions). The regenerated `TransKeys` gains the three keys it was missing: `authAccountExistsWithDifferentCredentialExceptionMessageKey`, `authLinkCredentialExpiredExceptionMessageKey` and `authUserMismatchExceptionMessageKey`.
+
 ## 3.0.0
 
 #### Breaking changes:

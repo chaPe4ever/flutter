@@ -198,6 +198,64 @@ void main() {
     expect(find.byType(IconButton), findsNWidgets(2));
   });
 
+  testWidgets('two buttons of one class tapped within the debounce window '
+      'both run', (tester) async {
+    final tapped = <String>[];
+    await pumpSharedUiWidget(
+      tester,
+      child: Column(
+        children: [
+          _TestElevatedButton(onTap: () => tapped.add('first')),
+          _TestElevatedButton(onTap: () => tapped.add('second')),
+          _TestIconButton(
+            icon: Icons.favorite,
+            onTap: () => tapped.add('third'),
+          ),
+          _TestIconButton(icon: Icons.star, onTap: () => tapped.add('fourth')),
+        ],
+      ),
+    );
+
+    await tester.tap(find.byType(ElevatedButton).first);
+    await tester.tap(find.byType(ElevatedButton).last);
+    await tester.tap(find.byIcon(Icons.favorite));
+    await tester.tap(find.byIcon(Icons.star));
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(tapped, unorderedEquals(['first', 'second', 'third', 'fourth']));
+  });
+
+  testWidgets('a double tap on one button runs once', (tester) async {
+    var taps = 0;
+    await pumpSharedUiWidget(
+      tester,
+      child: _TestElevatedButton(onTap: () => taps++),
+    );
+
+    await tester.tap(find.byType(ElevatedButton));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(find.byType(ElevatedButton));
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(taps, 1);
+  });
+
+  testWidgets('a pending tap on a button that leaves the tree never runs', (
+    tester,
+  ) async {
+    var taps = 0;
+    await pumpSharedUiWidget(
+      tester,
+      child: _TestElevatedButton(onTap: () => taps++),
+    );
+
+    await tester.tap(find.byType(ElevatedButton));
+    await pumpSharedUiWidget(tester, child: const SizedBox());
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(taps, 0);
+  });
+
   testWidgets('IconButtonBase uses svg copyWith when svg provided', (
     tester,
   ) async {
