@@ -1,3 +1,9 @@
+## 3.1.0
+
+#### What's new:
+
+* `BuildContextX.isFoldable` is true when the window reports a fold or a hinge display feature, open or closed. It moves here from the gameroom client, which drops its own getter once it takes this version.
+
 ## 3.0.0
 
 #### Breaking changes:

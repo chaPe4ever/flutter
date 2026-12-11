@@ -3,7 +3,7 @@ import 'package:shared_ui/shared_ui.dart';
 
 typedef IconBuilder = Widget Function(Color? iconColor);
 
-abstract class ButtonBase extends StatelessWidget {
+abstract class ButtonBase extends HookWidget {
   const new({super.key});
 
   /// The state when the user navigates with the keyboard to a given widget.
@@ -208,8 +208,6 @@ abstract class ElevatedButtonBase extends ButtonBase {
   /// EdgeInsets for the button.
   EdgeInsets? padding(BuildContext context);
 
-  static final _debounce = Debounce();
-
   @override
   Widget build(BuildContext context) {
     final inBetweenSpace = context.responsive(
@@ -232,7 +230,7 @@ abstract class ElevatedButtonBase extends ButtonBase {
             ? MaterialTapTargetSize.shrinkWrap
             : MaterialTapTargetSize.padded,
       ),
-      onPressed: createDebouncedCallback(onTap, debounce: _debounce),
+      onPressed: _useDebouncedTap(onTap),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -292,8 +290,6 @@ abstract class OutlineButtonBase extends ButtonBase {
   /// EdgeInsets for the button.
   EdgeInsets? padding(BuildContext context) => null;
 
-  static final _debounce = Debounce();
-
   @override
   Widget build(BuildContext context) {
     final inBetweenSpace = context.responsive(
@@ -317,7 +313,7 @@ abstract class OutlineButtonBase extends ButtonBase {
             ? MaterialTapTargetSize.shrinkWrap
             : MaterialTapTargetSize.padded,
       ),
-      onPressed: createDebouncedCallback(onTap, debounce: _debounce),
+      onPressed: _useDebouncedTap(onTap),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
@@ -368,8 +364,6 @@ abstract class IconButtonBase extends ButtonBase {
   /// Size for the icon button.
   double? size(BuildContext context);
 
-  static final _debounce = Debounce();
-
   @override
   Widget build(BuildContext context) {
     final padding = this.padding(context);
@@ -384,7 +378,7 @@ abstract class IconButtonBase extends ButtonBase {
             ? MaterialTapTargetSize.shrinkWrap
             : MaterialTapTargetSize.padded,
       ),
-      onPressed: createDebouncedCallback(onTap, debounce: _debounce),
+      onPressed: _useDebouncedTap(onTap),
       icon:
           svg?.copyWith(
             color: onTap != null
@@ -394,4 +388,10 @@ abstract class IconButtonBase extends ButtonBase {
           Icon(icon, size: size),
     );
   }
+}
+
+VoidCallback? _useDebouncedTap(VoidCallback? onTap) {
+  final debounce = useMemoized(Debounce.new);
+  useEffect(() => debounce.cancel, [debounce]);
+  return createDebouncedCallback(onTap, debounce: debounce);
 }
