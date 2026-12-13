@@ -18,7 +18,7 @@ class TouchableWidget extends SignalStatefulWidget {
 }
 
 class _TouchableWidgetState extends State<TouchableWidget> {
-  final debounce = const Debounce();
+  final debounce = Debounce();
   late final Signal<bool> isBusy = signal(false);
 
   @override

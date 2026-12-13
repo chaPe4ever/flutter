@@ -226,23 +226,140 @@ void main() {
       expect(result, authRight<User?>(null));
     });
 
-    test('maps popup cancellation to AuthCanceledByUserException', () async {
-      when(() => firebaseAuth.signInWithProvider(any()))
-          .thenThrow(FirebaseAuthException(code: 'popup-closed-by-user'));
+    final cancellations = {
+      'ios web context': FirebaseAuthException(code: 'web-context-cancelled'),
+      'android web context': FirebaseAuthException(
+        code: 'web-context-canceled',
+      ),
+      'android user cancelled': FirebaseAuthException(code: 'user-cancelled'),
+      'web popup': FirebaseAuthException(code: 'popup-closed-by-user'),
+      'ios denied consent': FirebaseAuthException(
+        code: 'web-user-interaction-failure',
+        message:
+            'The app verification process has failed, print and inspect the '
+            'error details for more information [ [auth/user-cancelled] - '
+            'The user did not grant your application the permissions it '
+            'requested.',
+      ),
+    };
 
-      final result = await facade.signInWithGoogle();
+    for (final MapEntry(key: shape, value: error) in cancellations.entries) {
+      test('maps the $shape cancellation to AuthCanceledByUserException '
+          'and logs it at debug', () async {
+        when(() => firebaseAuth.signInWithProvider(any())).thenThrow(error);
 
-      expect(result, authLeft<User?>(const AuthCanceledByUserException()));
-    });
+        final result = await facade.signInWithGoogle();
 
-    test('maps other google errors to AuthServerErrorException', () async {
+        expect(result, authLeft<User?>(const AuthCanceledByUserException()));
+        expect(logger.errorMessages, isEmpty);
+        expect(logger.debugMessages, isNotEmpty);
+      });
+    }
+
+    final serverErrors = {
+      'network failure': FirebaseAuthException(code: 'network-request-failed'),
+      'web interaction failure without a cancel': FirebaseAuthException(
+        code: 'web-user-interaction-failure',
+        message:
+            'The app verification process has failed [ [auth/internal-error] '
+            '- An internal error has occurred.',
+      ),
+      'web interaction failure without a message': FirebaseAuthException(
+        code: 'web-user-interaction-failure',
+      ),
+    };
+
+    for (final MapEntry(key: shape, value: error) in serverErrors.entries) {
+      test('maps the $shape to AuthServerErrorException and logs it as an '
+          'error', () async {
+        when(() => firebaseAuth.signInWithProvider(any())).thenThrow(error);
+
+        final result = await facade.signInWithGoogle();
+
+        expect(result, authLeft<User?>(const AuthServerErrorException()));
+        expect(logger.errorMessages, isNotEmpty);
+      });
+    }
+
+    test('maps account-exists-with-different-credential to '
+        'AuthAccountExistsWithDifferentCredentialException', () async {
+      final pending = GoogleAuthProvider.credential(idToken: 'google-token');
       when(() => firebaseAuth.signInWithProvider(any())).thenThrow(
-        FirebaseAuthException(code: 'account-exists-with-different-credential'),
+        FirebaseAuthException(
+          code: 'account-exists-with-different-credential',
+          email: 'user@example.com',
+          credential: pending,
+        ),
       );
 
       final result = await facade.signInWithGoogle();
 
-      expect(result, authLeft<User?>(const AuthServerErrorException()));
+      expect(
+        result.swap().toOption().toNullable(),
+        isA<AuthAccountExistsWithDifferentCredentialException>()
+            .having((e) => e.email, 'email', 'user@example.com')
+            .having((e) => e.pendingCredential, 'pendingCredential', pending)
+            .having(
+              (e) => e.innerCode,
+              'innerCode',
+              'account-exists-with-different-credential',
+            ),
+      );
+    });
+  });
+
+  group('linkWithCredential', () {
+    final pending = GoogleAuthProvider.credential(idToken: 'google-token');
+
+    test('returns no user when signed out', () async {
+      when(() => firebaseAuth.currentUser).thenReturn(null);
+
+      expect(
+        await facade.linkWithCredential(credential: pending),
+        authSome(const NoSignedInUserException()),
+      );
+    });
+
+    test('links the credential to the current user', () async {
+      when(() => user.linkWithCredential(any()))
+          .thenAnswer((_) async => userCredential);
+
+      expect(await facade.linkWithCredential(credential: pending), authNone());
+      verify(() => user.linkWithCredential(pending)).called(1);
+    });
+
+    for (final code in ['invalid-credential', 'credential-already-in-use']) {
+      test('maps $code to AuthLinkCredentialExpiredException', () async {
+        when(() => user.linkWithCredential(any()))
+            .thenThrow(FirebaseAuthException(code: code));
+
+        final result = await facade.linkWithCredential(credential: pending);
+
+        expect(
+          result.toNullable(),
+          isA<AuthLinkCredentialExpiredException>().having(
+            (e) => e.innerCode,
+            'innerCode',
+            code,
+          ),
+        );
+      });
+    }
+
+    test('wraps other FirebaseAuthException errors', () async {
+      when(() => user.linkWithCredential(any()))
+          .thenThrow(FirebaseAuthException(code: 'network-request-failed'));
+
+      final result = await facade.linkWithCredential(credential: pending);
+
+      expect(
+        result.toNullable(),
+        isA<FirebaseAuthRawException>().having(
+          (e) => e.innerCode,
+          'innerCode',
+          'network-request-failed',
+        ),
+      );
     });
   });
 
@@ -489,15 +606,21 @@ void main() {
       );
     });
 
-    test('reAuthenticateWithPassword maps wrong-password', () async {
-      when(() => user.reauthenticateWithCredential(any()))
-          .thenThrow(FirebaseAuthException(code: 'wrong-password'));
+    for (final code in [
+      'wrong-password',
+      'invalid-credential',
+      'INVALID_LOGIN_CREDENTIALS',
+    ]) {
+      test('reAuthenticateWithPassword maps $code', () async {
+        when(() => user.reauthenticateWithCredential(any()))
+            .thenThrow(FirebaseAuthException(code: code));
 
-      expect(
-        await facade.reAuthenticateWithPassword(password: validPassword()),
-        authSome(const InvalidPasswordException()),
-      );
-    });
+        expect(
+          await facade.reAuthenticateWithPassword(password: validPassword()),
+          authSome(const InvalidPasswordException()),
+        );
+      });
+    }
 
     test('reAuthenticateWithPassword succeeds', () async {
       expect(

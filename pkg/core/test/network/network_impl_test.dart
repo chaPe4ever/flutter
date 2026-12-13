@@ -171,6 +171,147 @@ void main() {
     });
 
     test(
+      'does not notify online when the interface changes while online',
+      () async {
+        final controller =
+            StreamController<List<ConnectivityResult>>.broadcast();
+        final network = await buildNetwork(controller: controller);
+        var onlineCalls = 0;
+        var offlineCalls = 0;
+
+        network.addListener(
+          onOnline: () => onlineCalls++,
+          onOffline: () => offlineCalls++,
+        );
+
+        controller
+          ..add([ConnectivityResult.wifi, ConnectivityResult.other])
+          ..add([ConnectivityResult.wifi])
+          ..add([ConnectivityResult.wifi, ConnectivityResult.mobile])
+          ..add([ConnectivityResult.mobile])
+          ..add([ConnectivityResult.vpn]);
+        await pumpEventQueue();
+
+        expect(onlineCalls, 0);
+        expect(offlineCalls, 0);
+
+        controller.add([ConnectivityResult.none]);
+        await pumpEventQueue();
+        controller
+          ..add([ConnectivityResult.none])
+          ..add([]);
+        await pumpEventQueue();
+        expect(offlineCalls, 1);
+
+        controller
+          ..add([ConnectivityResult.mobile])
+          ..add([ConnectivityResult.wifi]);
+        await pumpEventQueue();
+        expect(onlineCalls, 1);
+
+        network.dispose();
+        await controller.close();
+      },
+    );
+
+    test('notifies online after an offline check even if the stream never '
+        'reported offline', () async {
+      final controller = StreamController<List<ConnectivityResult>>.broadcast();
+      final connectivity = FakeConnectivity(onChanged: controller.stream);
+      final network = NetworkImpl(connectivity: connectivity);
+      await pumpEventQueue();
+      var onlineCalls = 0;
+      var offlineCalls = 0;
+      network.addListener(
+        onOnline: () => onlineCalls++,
+        onOffline: () => offlineCalls++,
+      );
+
+      connectivity.checkResults = [ConnectivityResult.none];
+      await expectLater(network.isConnected, completion(isFalse));
+      expect(offlineCalls, 1);
+
+      controller.add([ConnectivityResult.mobile]);
+      await pumpEventQueue();
+      expect(onlineCalls, 1);
+
+      network.dispose();
+      await controller.close();
+    });
+
+    test('an online check after offline notifies online once', () async {
+      final controller = StreamController<List<ConnectivityResult>>.broadcast();
+      final connectivity = FakeConnectivity(onChanged: controller.stream);
+      final network = NetworkImpl(connectivity: connectivity);
+      await pumpEventQueue();
+      var onlineCalls = 0;
+      network.addListener(onOnline: () => onlineCalls++);
+
+      controller.add([ConnectivityResult.none]);
+      await pumpEventQueue();
+      connectivity.checkResults = [ConnectivityResult.wifi];
+      await expectLater(network.isConnected, completion(isTrue));
+      controller.add([ConnectivityResult.wifi]);
+      await pumpEventQueue();
+
+      expect(onlineCalls, 1);
+      network.dispose();
+      await controller.close();
+    });
+
+    test('online follows any interface, not only the last one', () async {
+      final controller = StreamController<List<ConnectivityResult>>.broadcast();
+      final network = await buildNetwork(controller: controller);
+      var offlineCalls = 0;
+      NetworkStatus? latest;
+      final sub = network.connectionStatusStream.listen((s) => latest = s);
+      network.addListener(onOffline: () => offlineCalls++);
+
+      controller.add([ConnectivityResult.wifi, ConnectivityResult.none]);
+      await pumpEventQueue();
+
+      expect(offlineCalls, 0);
+      expect(latest, NetworkStatus.wifi);
+      await sub.cancel();
+      network.dispose();
+      await controller.close();
+    });
+
+    test(
+      're-adding a listener does not replay online for an unchanged state',
+      () async {
+        final controller =
+            StreamController<List<ConnectivityResult>>.broadcast();
+        final network = await buildNetwork(controller: controller);
+        var onlineCalls = 0;
+
+        void first() {}
+        void second() => onlineCalls++;
+
+        network
+          ..addListener(onOnline: first)
+          ..removeListener(onOnline: first)
+          ..addListener(onOnline: second);
+
+        controller.add([ConnectivityResult.mobile]);
+        await pumpEventQueue();
+
+        expect(onlineCalls, 0);
+        network.dispose();
+        await controller.close();
+      },
+    );
+
+    test('ignores a late initial reading after dispose', () async {
+      final controller = StreamController<List<ConnectivityResult>>.broadcast();
+      NetworkImpl(connectivity: FakeConnectivity(onChanged: controller.stream))
+          .dispose();
+
+      await expectLater(pumpEventQueue(), completes);
+      await controller.close();
+    });
+
+    test(
       'removeListener cancels subscription when last callback removed',
       () async {
         final controller =

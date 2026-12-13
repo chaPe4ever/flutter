@@ -12,12 +12,12 @@ dependencies:
   analytics:
     git:
       url: https://github.com/chaPe4ever/flutter
-      ref: main
+      ref: v1.9.12
       path: pkg/analytics
   core:
     git:
       url: https://github.com/chaPe4ever/flutter
-      ref: main
+      ref: v1.9.12
       path: pkg/core
   flutter:
     sdk: flutter
@@ -28,7 +28,7 @@ dev_dependencies:
   custom_builders:
     git:
       url: https://github.com/chaPe4ever/flutter
-      ref: main
+      ref: v1.9.12
       path: builders/custom_builders
   # custom_lint: ^0.8.1  # Incompatible with riverpod_generator 4.x (analyzer 12 vs 8)
   flutter_driver:
@@ -38,7 +38,7 @@ dev_dependencies:
   freezed: ^4.0.1
   integration_test:
     sdk: flutter
-  json_serializable: ^6.9.5
+  json_serializable: ^6.15.2
   mockito: ^5.4.6
   riverpod_generator: ^4.0.10
   riverpod_lint: ^3.2.0

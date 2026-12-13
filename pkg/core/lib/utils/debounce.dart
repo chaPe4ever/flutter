@@ -7,11 +7,19 @@ import 'package:material_ui/material_ui.dart';
 /// of the function until a specified time to avoid unnecessary CPU cycles,
 /// and API calls and improve performance.
 class Debounce {
-  const new({this.duration = const Duration(milliseconds: 230)});
+  new({this.duration = const Duration(milliseconds: 230)});
 
-  static Timer? _timer;
+  static final Set<Debounce> _pending = {};
+
+  static void cancelAll() {
+    for (final debounce in _pending.toList()) {
+      debounce.cancel();
+    }
+  }
 
   final Duration duration;
+
+  Timer? _timer;
 
   /// Dart callable method
   void call<R extends Object?>(
@@ -19,11 +27,18 @@ class Debounce {
     Duration? duration,
   }) {
     cancel();
-    _timer = Timer(duration ?? this.duration, callback);
+    _pending.add(this);
+    _timer = Timer(duration ?? this.duration, () {
+      _pending.remove(this);
+      _timer = null;
+      callback();
+    });
   }
 
   void cancel() {
     _timer?.cancel();
+    _timer = null;
+    _pending.remove(this);
   }
 }
 
@@ -35,8 +50,10 @@ typedef VoidCallbackDebounce = VoidCallback;
 /// debounced instance for multiple calls.
 VoidCallbackDebounce? createDebouncedCallback(
   VoidCallback? onTap, {
-  Debounce? debounce = const Debounce(duration: Duration(milliseconds: 180)),
+  Debounce? debounce,
 }) {
   if (onTap == null) return null;
-  return () => debounce?.call(onTap);
+  final effectiveDebounce =
+      debounce ?? Debounce(duration: const Duration(milliseconds: 180));
+  return () => effectiveDebounce(onTap);
 }

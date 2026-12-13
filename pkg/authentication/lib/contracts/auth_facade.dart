@@ -70,6 +70,12 @@ abstract interface class AuthFacade {
     required Password password,
   });
 
+  Future<Option<AuthenticationEx>> linkWithCredential({
+    required AuthCredential credential,
+  });
+
+  Future<Option<AuthenticationEx>> revokeAppleSignIn();
+
   /// Self explained
   Future<Either<AuthenticationEx, String>> get idToken;
 

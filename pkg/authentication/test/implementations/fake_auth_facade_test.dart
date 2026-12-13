@@ -75,6 +75,39 @@ void main() {
       expect(await facade.signInWithGoogle(), authRight<User?>(null));
     });
 
+    test('linkWithCredential succeeds for a signed-in user', () async {
+      expect(
+        await facade.linkWithCredential(
+          credential: GoogleAuthProvider.credential(idToken: 'token'),
+        ),
+        authNone(),
+      );
+    });
+
+    test('linkWithCredential returns no user when signed out', () async {
+      await facade.signOut();
+
+      expect(
+        await facade.linkWithCredential(
+          credential: GoogleAuthProvider.credential(idToken: 'token'),
+        ),
+        authSome(const NoSignedInUserException()),
+      );
+    });
+
+    test('revokeAppleSignIn succeeds for a signed-in user', () async {
+      expect(await facade.revokeAppleSignIn(), authNone());
+    });
+
+    test('revokeAppleSignIn returns no user when signed out', () async {
+      await facade.signOut();
+
+      expect(
+        await facade.revokeAppleSignIn(),
+        authSome(const NoSignedInUserException()),
+      );
+    });
+
     test('signOut clears the signed-in user', () async {
       expect(await facade.signOut(), authNone());
       expect(facade.getSignedInUser(), authUserNone());
@@ -389,17 +422,23 @@ void main() {
       );
     });
 
-    test('reAuthenticateWithPassword maps wrong password', () async {
-      final facadeWithThrowingUser = FakeAuthFacade.withUser(
-        _ReauthThrowingFakeUser(FirebaseAuthException(code: 'wrong-password')),
-      );
+    for (final code in [
+      'wrong-password',
+      'invalid-credential',
+      'INVALID_LOGIN_CREDENTIALS',
+    ]) {
+      test('reAuthenticateWithPassword maps $code', () async {
+        final facadeWithThrowingUser = FakeAuthFacade.withUser(
+          _ReauthThrowingFakeUser(FirebaseAuthException(code: code)),
+        );
 
-      final result = await facadeWithThrowingUser.reAuthenticateWithPassword(
-        password: validPassword(),
-      );
+        final result = await facadeWithThrowingUser.reAuthenticateWithPassword(
+          password: validPassword(),
+        );
 
-      expect(result, authSome(const InvalidPasswordException()));
-    });
+        expect(result, authSome(const InvalidPasswordException()));
+      });
+    }
 
     test('idToken wraps FirebaseAuthException', () async {
       final facadeWithThrowingUser = FakeAuthFacade.withUser(

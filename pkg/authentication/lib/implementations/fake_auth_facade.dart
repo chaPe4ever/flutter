@@ -1,5 +1,6 @@
 import 'package:authentication/contracts/auth_facade.dart';
 import 'package:authentication/exceptions/auth_exceptions.dart';
+import 'package:authentication/utils/firebase_auth_exception_codes.dart';
 import 'package:authentication/utils/value_objects.dart';
 import 'package:core/core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -81,10 +82,7 @@ final class FakeAuthFacade implements AuthFacade {
       }
       return none();
     } on FirebaseAuthException catch (e) {
-      if (e.code.contains('user-not-found') ||
-          e.code.contains('wrong-password') ||
-          e.code.contains('invalid-credential') ||
-          e.code.contains('INVALID_LOGIN_CREDENTIALS')) {
+      if (e.isUnknownUserOrRejectedPassword) {
         return some(const AuthInvalidEmailAndPasswordCombinationException());
       } else {
         return some(const AuthServerErrorException());
@@ -115,6 +113,16 @@ final class FakeAuthFacade implements AuthFacade {
   }) async {
     return right(null);
   }
+
+  @override
+  Future<Option<AuthenticationEx>> linkWithCredential({
+    required AuthCredential credential,
+  }) async =>
+      _user.value == null ? some(const NoSignedInUserException()) : none();
+
+  @override
+  Future<Option<AuthenticationEx>> revokeAppleSignIn() async =>
+      _user.value == null ? some(const NoSignedInUserException()) : none();
 
   @override
   Option<User> getSignedInUser() => optionOf(_user.value);
@@ -268,7 +276,7 @@ final class FakeAuthFacade implements AuthFacade {
       return none();
     } on FirebaseAuthException catch (e, st) {
       return some(
-        (e.code == 'wrong-password')
+        e.isRejectedPassword
             ? const InvalidPasswordException()
             : FirebaseAuthRawException(
                 innerError: e,

@@ -42,4 +42,10 @@ class TransKeys {
   static const userDisabled = "user-disabled";
   static const userNotFound = "user-not-found";
   static const emailNotVerified = "email_not_verified";
+  static const authAccountExistsWithDifferentCredentialExceptionMessageKey =
+      "auth_account_exists_with_different_credential_exception_message_key";
+  static const authLinkCredentialExpiredExceptionMessageKey =
+      "auth_link_credential_expired_exception_message_key";
+  static const authUserMismatchExceptionMessageKey =
+      "auth_user_mismatch_exception_message_key";
 }

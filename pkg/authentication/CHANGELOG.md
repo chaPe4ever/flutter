@@ -1,3 +1,28 @@
+## 3.0.2
+
+#### Fixes:
+
+* `reAuthenticateWithPassword` returns `InvalidPasswordException` for `invalid-credential` and `INVALID_LOGIN_CREDENTIALS` as well as `wrong-password`, so a wrong current password reads "Invalid password" instead of a raw Firebase error now that re-authentication returns `invalid-credential`. Both facades share the code check with `signInWithEmailAndPassword` through the new `FirebaseAuthExceptionCodes` extension; `FakeAuthFacade` maps the same codes.
+
+## 3.0.1
+
+#### Fixes:
+
+* `build_runner` builds again: every package's `json_serializable` floor is now `^6.15.2`, since 6.14 clashes with `source_helper` 1.4 (`toStringNonNullable` and `qualifiedName` defined in two extensions). The regenerated `TransKeys` gains the three keys it was missing: `authAccountExistsWithDifferentCredentialExceptionMessageKey`, `authLinkCredentialExpiredExceptionMessageKey` and `authUserMismatchExceptionMessageKey`.
+
+## 3.0.0
+
+#### Breaking changes:
+
+* `AuthFacade` gains `revokeAppleSignIn()`; every implementation must add it. For a signed-in account with an `apple.com` provider on iOS it re-authenticates with Apple (`reauthenticateWithProvider(AppleAuthProvider())`, the native sheet) and revokes the fresh authorization code with `FirebaseAuth.revokeTokenWithAuthorizationCode`, as App Store guideline 5.1.1(v) asks before an account is deleted. It returns `none()` when the account has no Apple provider and on every other platform, `NoSignedInUserException` when signed out, `AuthCanceledByUserException` when the user dismisses the Apple sheet, the new `AuthUserMismatchException` when they confirm with a different Apple ID, `AuthServerErrorException` when Apple returns no authorization code, and `FirebaseAuthRawException` for any other Firebase error. `FakeAuthFacade` succeeds whenever a user is signed in.
+
+## 2.0.0
+
+#### Breaking changes:
+
+* `AuthFacade` gains `linkWithCredential(credential:)`; every implementation must add it. It links the credential to the signed-in user, returns `NoSignedInUserException` when signed out, `AuthLinkCredentialExpiredException` for `invalid-credential` and `credential-already-in-use` (start the sign-in again), and `FirebaseAuthRawException` for any other Firebase error. `FakeAuthFacade` links whenever a user is signed in.
+* `signInWithGoogle` and `signInWithApple` return `AuthAccountExistsWithDifferentCredentialException` instead of `AuthServerErrorException` for `account-exists-with-different-credential`. It carries the `email` and the `pendingCredential` to link once the player has signed in with the existing method; Apple falls back to its own credential when Firebase sends none.
+
 ## 1.0.0
 
 #### What's new:

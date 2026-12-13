@@ -2,11 +2,13 @@ import 'dart:async';
 
 import 'package:authentication/contracts/auth_facade.dart';
 import 'package:authentication/exceptions/auth_exceptions.dart';
+import 'package:authentication/utils/firebase_auth_exception_codes.dart';
 import 'package:authentication/utils/firebase_auth_try_catch.dart';
 import 'package:authentication/utils/helpers.dart';
 import 'package:authentication/utils/value_objects.dart';
 import 'package:core/core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart' hide generateNonce;
 
 /// Firebase authentication facade implementation
@@ -62,6 +64,7 @@ final class FirebaseAuthFacade implements AuthFacade {
   Future<Either<AuthenticationEx, User?>> signInWithApple({
     String locale = 'en',
   }) async {
+    OAuthCredential? oauthCredential;
     try {
       // To prevent replay attacks with the credential returned from Apple, we
       // include a nonce in the credential request. When signing in with
@@ -84,7 +87,7 @@ final class FirebaseAuthFacade implements AuthFacade {
       }
 
       // Create an `OAuthCredential` from the credential returned by Apple.
-      final oauthCredential = OAuthProvider('apple.com').credential(
+      oauthCredential = OAuthProvider('apple.com').credential(
         idToken: appleCredential.identityToken,
         rawNonce: rawNonce,
         accessToken: appleCredential.authorizationCode,
@@ -142,13 +145,23 @@ final class FirebaseAuthFacade implements AuthFacade {
       _logger.e('Apple sign in failed: ${e.message}', e: e);
       return left(const AuthServerErrorException());
     } on FirebaseAuthException catch (e, st) {
+      if (_isCanceledByUser(e)) {
+        _logger.d('Apple sign in canceled by the user, code: ${e.code}', e: e);
+        return left(const AuthCanceledByUserException());
+      }
       _logger.e(
         'Firebase auth error: ${e.message ?? ''}, code: ${e.code}',
         e: e,
         st: st,
       );
-      if (e.code == 'canceled' || e.code == 'user-cancelled') {
-        return left(const AuthCanceledByUserException());
+      if (e.code == _accountExistsWithDifferentCredential) {
+        return left(
+          _accountExists(
+            e,
+            st,
+            pendingCredential: e.credential ?? oauthCredential,
+          ),
+        );
       }
       return left(const AuthServerErrorException());
     }
@@ -174,10 +187,7 @@ final class FirebaseAuthFacade implements AuthFacade {
       }
       return none();
     } on FirebaseAuthException catch (e, st) {
-      if (e.code.contains('user-not-found') ||
-          e.code.contains('wrong-password') ||
-          e.code.contains('invalid-credential') ||
-          e.code.contains('INVALID_LOGIN_CREDENTIALS')) {
+      if (e.isUnknownUserOrRejectedPassword) {
         return some(const AuthInvalidEmailAndPasswordCombinationException());
       } else {
         _logger.e(e.message ?? '', e: e, st: st);
@@ -228,11 +238,13 @@ final class FirebaseAuthFacade implements AuthFacade {
 
       return right(isNewUser ? _firebaseAuth.currentUser : null);
     } on FirebaseAuthException catch (e, st) {
-      _logger.e(e.message ?? '', e: e, st: st);
-      if (e.code == 'web-context-canceled' ||
-          e.code == 'web-context-cancelled' ||
-          e.code == 'popup-closed-by-user') {
+      if (_isCanceledByUser(e)) {
+        _logger.d('Google sign in canceled by the user, code: ${e.code}', e: e);
         return left(const AuthCanceledByUserException());
+      }
+      _logger.e(e.message ?? '', e: e, st: st);
+      if (e.code == _accountExistsWithDifferentCredential) {
+        return left(_accountExists(e, st, pendingCredential: e.credential));
       }
 
       return left(const AuthServerErrorException());
@@ -443,7 +455,7 @@ final class FirebaseAuthFacade implements AuthFacade {
       return none();
     } on FirebaseAuthException catch (e, st) {
       return some(
-        (e.code == 'wrong-password')
+        e.isRejectedPassword
             ? const InvalidPasswordException()
             : FirebaseAuthRawException(
                 innerError: e,
@@ -454,6 +466,144 @@ final class FirebaseAuthFacade implements AuthFacade {
       );
     }
   }
+
+  @override
+  Future<Option<AuthenticationEx>> linkWithCredential({
+    required AuthCredential credential,
+  }) async {
+    final currentUser = _firebaseAuth.currentUser;
+    if (currentUser == null) {
+      return some(const NoSignedInUserException());
+    }
+    try {
+      await currentUser.linkWithCredential(credential);
+      return none();
+    } on FirebaseAuthException catch (e, st) {
+      _logger.e(e.message ?? e.code, e: e, st: st);
+      return some(
+        _expiredLinkCredentialCodes.contains(e.code)
+            ? AuthLinkCredentialExpiredException(
+                innerError: e,
+                innerMessage: e.message,
+                innerCode: e.code,
+                st: st,
+              )
+            : FirebaseAuthRawException(
+                innerError: e,
+                innerMessage: e.message,
+                innerCode: e.code,
+                st: st,
+              ),
+      );
+    }
+  }
+
+  @override
+  Future<Option<AuthenticationEx>> revokeAppleSignIn() async {
+    final currentUser = _firebaseAuth.currentUser;
+    if (currentUser == null) {
+      return some(const NoSignedInUserException());
+    }
+    if (defaultTargetPlatform != TargetPlatform.iOS ||
+        !currentUser.hasAppleProvider) {
+      return none();
+    }
+    try {
+      final reauthenticated = await currentUser.reauthenticateWithProvider(
+        AppleAuthProvider(),
+      );
+      final code = reauthenticated.additionalUserInfo?.authorizationCode;
+      if (code == null || code.isEmpty) {
+        _logger.e('Apple re-authentication returned no authorization code');
+        return some(const AuthServerErrorException());
+      }
+      await _firebaseAuth.revokeTokenWithAuthorizationCode(code);
+      return none();
+    } on FirebaseAuthException catch (e, st) {
+      final failure = _revokeFailure(e, st);
+      if (failure is AuthCanceledByUserException) {
+        _logger.d(
+          'Apple token revocation canceled by the user, code: ${e.code}',
+          e: e,
+        );
+      } else {
+        _logger.e(
+          'Apple token revocation failed: ${e.message ?? ''}, code: ${e.code}',
+          e: e,
+          st: st,
+        );
+      }
+      return some(failure);
+    }
+  }
+
+  static AuthenticationEx _revokeFailure(
+    FirebaseAuthException e,
+    StackTrace st,
+  ) {
+    if (_isCanceledByUser(e)) {
+      return AuthCanceledByUserException(
+        innerError: e,
+        innerMessage: e.message,
+        innerCode: e.code,
+        st: st,
+      );
+    }
+    if (e.code == _userMismatch) {
+      return AuthUserMismatchException(
+        innerError: e,
+        innerMessage: e.message,
+        innerCode: e.code,
+        st: st,
+      );
+    }
+    return FirebaseAuthRawException(
+      innerError: e,
+      innerMessage: e.message,
+      innerCode: e.code,
+      st: st,
+    );
+  }
+
+  static const _accountExistsWithDifferentCredential =
+      'account-exists-with-different-credential';
+
+  static const _expiredLinkCredentialCodes = {
+    'invalid-credential',
+    'credential-already-in-use',
+  };
+
+  static const _canceledByUserCodes = {
+    'canceled',
+    'user-cancelled',
+    'web-context-canceled',
+    'web-context-cancelled',
+    'popup-closed-by-user',
+  };
+
+  static const _webUserInteractionFailure = 'web-user-interaction-failure';
+
+  static const _userCancelledWebReason = 'auth/user-cancelled';
+
+  static bool _isCanceledByUser(FirebaseAuthException e) =>
+      _canceledByUserCodes.contains(e.code) ||
+      (e.code == _webUserInteractionFailure &&
+          (e.message?.contains(_userCancelledWebReason) ?? false));
+
+  static const _userMismatch = 'user-mismatch';
+
+  static AuthAccountExistsWithDifferentCredentialException _accountExists(
+    FirebaseAuthException e,
+    StackTrace st, {
+    required AuthCredential? pendingCredential,
+  }) => AuthAccountExistsWithDifferentCredentialException(
+    email: e.email,
+    pendingCredential: pendingCredential,
+    innerError: e,
+    innerMessage: e.message,
+    innerCode: e.code,
+    st: st,
+  );
 
   @override
   Future<Either<AuthenticationEx, String>> get idToken async {
@@ -584,5 +734,10 @@ extension UserX on User {
     return providerData.any(
       (info) => info.providerId != emailPasswordProviderId,
     );
+  }
+
+  bool get hasAppleProvider {
+    const appleProviderId = 'apple.com';
+    return providerData.any((info) => info.providerId == appleProviderId);
   }
 }

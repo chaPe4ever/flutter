@@ -1,3 +1,5 @@
+import 'dart:ui' show DisplayFeatureType;
+
 import 'package:core/core.dart';
 import 'package:responsive_framework/responsive_framework.dart';
 
@@ -39,6 +41,14 @@ extension BuildContextX on BuildContext {
 
   /// Get the shortest side of the screen
   double get shortestSize => size.shortestSide;
+
+  /// Whether the window reports a fold or a hinge, open or closed
+  bool get isFoldable =>
+      (MediaQuery.maybeDisplayFeaturesOf(this) ?? const []).any(
+        (feature) =>
+            feature.type == DisplayFeatureType.fold ||
+            feature.type == DisplayFeatureType.hinge,
+      );
 
   /// Use the responsive to make your value responsive base on [BreakpointEnum]
   T responsive<T>(
