@@ -5,4 +5,8 @@ void main() {
   test('kAdsPkgName is the ads package identifier', () {
     expect(kAdsPkgName, 'ads');
   });
+
+  test('kInterstitialAdExpiry matches the one hour AdMob ad lifetime', () {
+    expect(kInterstitialAdExpiry, const Duration(hours: 1));
+  });
 }

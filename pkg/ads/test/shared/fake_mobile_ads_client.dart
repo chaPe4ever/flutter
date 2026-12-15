@@ -2,9 +2,13 @@ import 'package:ads/contracts/mobile_ads_client.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 
 class FakeMobileAdsClient implements MobileAdsClient {
-  new({this.failInitialize = false});
+  new({
+    this.failInitialize = false,
+    this.failUpdateRequestConfiguration = false,
+  });
 
   bool failInitialize;
+  bool failUpdateRequestConfiguration;
   int initializeCalls = 0;
   RequestConfiguration? lastRequestConfiguration;
 
@@ -20,6 +24,9 @@ class FakeMobileAdsClient implements MobileAdsClient {
   Future<void> updateRequestConfiguration(
     RequestConfiguration requestConfiguration,
   ) async {
+    if (failUpdateRequestConfiguration) {
+      throw Exception('request configuration failed');
+    }
     lastRequestConfiguration = requestConfiguration;
   }
 }
