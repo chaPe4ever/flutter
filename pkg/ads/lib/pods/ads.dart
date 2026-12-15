@@ -1,8 +1,11 @@
 import 'dart:async';
 
+import 'package:ads/constants/ads_constants.dart';
+import 'package:ads/contracts/ads_clock.dart';
 import 'package:ads/contracts/consent_client.dart';
 import 'package:ads/contracts/interstitial_ad_loader.dart';
 import 'package:ads/exceptions/ads_exceptions.dart';
+import 'package:ads/pods/ads_clock.dart';
 import 'package:ads/pods/consent.dart';
 import 'package:ads/pods/interstitial_ad_load_config.dart';
 import 'package:ads/pods/interstitial_ad_loader.dart';
@@ -17,11 +20,13 @@ part 'ads.g.dart';
 class Ads extends _$Ads with NotifierMountedMixin {
   bool _isInitialized = false;
   bool _skipConsentForm = false;
-  Future<InterstitialAd>? _inFlightInterstitialLoad;
-  InterstitialAd? _cachedInterstitialAd;
+  _InterstitialLoad? _inFlightInterstitialLoad;
+  _PreloadedInterstitial? _preloadedInterstitial;
   Timer? _adLoadRetryTimer;
 
   ConsentClient get _consent => ref.read(consentClientPod);
+
+  AdsClock get _clock => ref.read(adsClockPod);
 
   InterstitialAdLoader get _interstitialLoader =>
       ref.read(interstitialAdLoaderPod);
@@ -37,8 +42,8 @@ class Ads extends _$Ads with NotifierMountedMixin {
 
   void _disposeResources() {
     _adLoadRetryTimer?.cancel();
-    _cachedInterstitialAd?.dispose();
-    _cachedInterstitialAd = null;
+    _preloadedInterstitial?.ad.dispose();
+    _preloadedInterstitial = null;
     _inFlightInterstitialLoad = null;
   }
 
@@ -164,44 +169,22 @@ class Ads extends _$Ads with NotifierMountedMixin {
       return;
     }
     if (!_isInitialized) {
-      throw const AdsInitException();
-    }
-
-    if (testDeviceIds.isNotEmpty) {
-      await ref
-          .read(mobileAdsPod)
-          .updateRequestConfiguration(
-            RequestConfiguration(testDeviceIds: testDeviceIds),
-          );
+      const error = AdsInitException();
+      onAdFailedToShowFullScreenContent?.call(error);
+      throw error;
     }
 
     state = const AsyncLoading();
 
     state = await AsyncValue.guard<void>(() async {
-      // UMP may require a form after paywall (or when consent expired). Show it
-      // before load so we never treat a consent-gated miss as inventory no-fill
-      // and proceed without an interstitial.
-      await _ensureConsentAllowsAdsOrThrow();
-
-      InterstitialAd? interstitialAd;
+      final InterstitialAd interstitialAd;
 
       try {
-        interstitialAd = await _loadInterstitialAd();
+        await _applyTestDeviceIds(testDeviceIds);
+        await _ensureConsentAllowsAdsOrThrow();
+        interstitialAd = await _takeInterstitialAd();
       } on Exception catch (e) {
-        var error = e.toCoreException(
-          customEx: AdsLoadException(innerError: e),
-        );
-        // Consent-gated load failures are often reported as no-fill (code 1/3).
-        if (error is AdsNoFillException && !_skipConsentForm) {
-          final canRequest = await _consent.canRequestAds();
-          if (!canRequest) {
-            error = AdsConsentChoicesOptedOutException(
-              innerError: e,
-              innerMessage: error.innerMessage,
-              innerCode: error.innerCode,
-            );
-          }
-        }
+        final error = await _interstitialFailure(e);
         onAdFailedToShowFullScreenContent?.call(error);
         throw error;
       }
@@ -224,42 +207,16 @@ class Ads extends _$Ads with NotifierMountedMixin {
         onAdDismissedFullScreenContent: (ad) {
           Log.info('Interstitial ad dismissed');
           ad.dispose();
-          _cachedInterstitialAd = null;
           onAdDismissedFullScreenContent?.call();
         },
         onAdFailedToShowFullScreenContent: (ad, error) {
           Log.error('Interstitial ad failed to show: $error');
           ad.dispose();
-          _cachedInterstitialAd = null;
-          CoreException? exception;
-
-          if (error.code == 1 ||
-              (error.code == 3 &&
-                  error.message.toLowerCase().contains('no fill'))) {
-            exception = AdsNoFillException(
-              innerError: error,
-              innerCode: error.code.toString(),
-              innerMessage: error.message,
-            );
-          } else if (error.code == 2) {
-            exception = AdsBlockerException(
-              innerError: error,
-              innerCode: error.code.toString(),
-              innerMessage: error.message,
-            );
-          } else if (error.code == 3) {
-            exception = AdsConsentChoicesOptedOutException(
-              innerError: error,
-              innerCode: error.code.toString(),
-              innerMessage: error.message,
-            );
-          } else {
-            exception = AdsShowException(
-              innerError: error,
-              innerCode: error.code.toString(),
-              innerMessage: error.message,
-            );
-          }
+          final exception = AdsShowException(
+            innerError: error,
+            innerCode: error.code.toString(),
+            innerMessage: error.message,
+          );
 
           onAdFailedToShowFullScreenContent?.call(exception);
 
@@ -308,25 +265,78 @@ class Ads extends _$Ads with NotifierMountedMixin {
     }
   }
 
-  Future<InterstitialAd> _loadInterstitialAd() async {
-    // If we already have a cached ad, return it
-    if (_cachedInterstitialAd != null) {
-      final ad = _cachedInterstitialAd!;
-      _cachedInterstitialAd = null;
-      return ad;
+  Future<void> _applyTestDeviceIds(List<String> testDeviceIds) async {
+    if (testDeviceIds.isEmpty) {
+      return;
+    }
+    await ref
+        .read(mobileAdsPod)
+        .updateRequestConfiguration(
+          RequestConfiguration(testDeviceIds: testDeviceIds),
+        );
+  }
+
+  Future<CoreException> _interstitialFailure(Exception e) async {
+    final error = e.toCoreException(customEx: AdsLoadException(innerError: e));
+    if (error is! AdsNoFillException || _skipConsentForm) {
+      return error;
+    }
+    if (await _consent.canRequestAds()) {
+      return error;
+    }
+    return AdsConsentChoicesOptedOutException(
+      innerError: e,
+      innerMessage: error.innerMessage,
+      innerCode: error.innerCode,
+    );
+  }
+
+  Future<InterstitialAd> _takeInterstitialAd() async {
+    final preloaded = _takeFreshPreloadedInterstitial();
+    if (preloaded != null) {
+      return preloaded;
     }
 
-    // If we're already loading an ad, return that future
     final inFlight = _inFlightInterstitialLoad;
     if (inFlight != null) {
-      return inFlight;
+      inFlight.claimed = true;
+      return inFlight.future;
     }
 
+    return _startInterstitialLoad(claimed: true).future;
+  }
+
+  InterstitialAd? _takeFreshPreloadedInterstitial() {
+    final preloaded = _preloadedInterstitial;
+    _preloadedInterstitial = null;
+    if (preloaded == null) {
+      return null;
+    }
+    final age = _clock.now().difference(preloaded.loadedAt);
+    if (age >= kInterstitialAdExpiry) {
+      Log.info('Preloaded interstitial ad expired after $age; reloading');
+      preloaded.ad.dispose();
+      return null;
+    }
+    return preloaded.ad;
+  }
+
+  _InterstitialLoad _startInterstitialLoad({required bool claimed}) {
+    final load = _InterstitialLoad(claimed: claimed);
+    _inFlightInterstitialLoad = load;
+    load.future = _loadInterstitialAd().whenComplete(() {
+      if (identical(_inFlightInterstitialLoad, load)) {
+        _inFlightInterstitialLoad = null;
+      }
+    });
+    return load;
+  }
+
+  Future<InterstitialAd> _loadInterstitialAd() async {
     final loadConfig = ref.read(interstitialAdLoadConfigPod);
     final interstitialAdUnitId = loadConfig.adUnitId;
     final adRequest = loadConfig.adRequest;
 
-    // Make sure ad unit ID and ad request are not null
     if (interstitialAdUnitId == null || adRequest == null) {
       Log.error('Ad unit ID or AdRequest is null');
       throw const AdsInitException(
@@ -334,34 +344,11 @@ class Ads extends _$Ads with NotifierMountedMixin {
       );
     }
 
-    final loadFuture = _startInterstitialLoad(
-      interstitialAdUnitId: interstitialAdUnitId,
-      adRequest: adRequest,
-    );
-    _inFlightInterstitialLoad = loadFuture;
-
-    try {
-      return await loadFuture;
-    } on Exception catch (e) {
-      Log.error('Error waiting for ad to load: $e');
-      rethrow;
-    } finally {
-      if (identical(_inFlightInterstitialLoad, loadFuture)) {
-        _inFlightInterstitialLoad = null;
-      }
-    }
-  }
-
-  Future<InterstitialAd> _startInterstitialLoad({
-    required String interstitialAdUnitId,
-    required AdRequest adRequest,
-  }) async {
     try {
       final consentStatus = await _consent.getConsentStatus();
-      final useNonPersonalizedAds = consentStatus != ConsentStatus.obtained;
 
       final request = AdRequest(
-        nonPersonalizedAds: useNonPersonalizedAds,
+        nonPersonalizedAds: !_personalisedAdStatuses.contains(consentStatus),
         keywords: adRequest.keywords,
         contentUrl: adRequest.contentUrl,
         neighboringContentUrls: adRequest.neighboringContentUrls,
@@ -484,16 +471,40 @@ class Ads extends _$Ads with NotifierMountedMixin {
   }
 
   Future<void> _preloadInterstitialAd() async {
+    if (!_isInitialized ||
+        _inFlightInterstitialLoad != null ||
+        _preloadedInterstitial != null) {
+      return;
+    }
+
+    Log.info('Preloading interstitial ad');
+    final load = _startInterstitialLoad(claimed: false);
     try {
-      if (_isInitialized &&
-          _inFlightInterstitialLoad == null &&
-          _cachedInterstitialAd == null) {
-        Log.info('Preloading interstitial ad');
-        _cachedInterstitialAd = await _loadInterstitialAd();
+      final ad = await load.future;
+      if (load.claimed) {
+        return;
       }
+      if (!mounted) {
+        unawaited(ad.dispose());
+        return;
+      }
+      _preloadedInterstitial = (ad: ad, loadedAt: _clock.now());
     } on Exception catch (e) {
       Log.error('Failed to preload interstitial ad: $e');
-      // Don't rethrow, just log the error
     }
   }
+}
+
+const _personalisedAdStatuses = <ConsentStatus>{
+  ConsentStatus.obtained,
+  ConsentStatus.notRequired,
+};
+
+typedef _PreloadedInterstitial = ({InterstitialAd ad, DateTime loadedAt});
+
+final class _InterstitialLoad {
+  new({required this.claimed});
+
+  bool claimed;
+  late final Future<InterstitialAd> future;
 }
