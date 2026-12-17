@@ -32,7 +32,7 @@ final class AdsProvider extends $AsyncNotifierProvider<Ads, void> {
   Ads create() => Ads();
 }
 
-String _$adsHash() => r'507279fa31fc72d505f608f58486f42c375a14dd';
+String _$adsHash() => r'0e6adaced76d50c1997226efe39df86704b38649';
 
 abstract class _$Ads extends $AsyncNotifier<void> {
   FutureOr<void> build();

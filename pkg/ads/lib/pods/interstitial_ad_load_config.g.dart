@@ -8,19 +8,19 @@ part of 'interstitial_ad_load_config.dart';
 
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
-/// Interstitial ad unit and request used after [Ads.init].
+/// Interstitial ad unit and request configured during ads initialization.
 
 @ProviderFor(InterstitialAdLoadConfig)
 final interstitialAdLoadConfigPod = InterstitialAdLoadConfigProvider._();
 
-/// Interstitial ad unit and request used after [Ads.init].
+/// Interstitial ad unit and request configured during ads initialization.
 final class InterstitialAdLoadConfigProvider
     extends
         $NotifierProvider<
           InterstitialAdLoadConfig,
           ({AdRequest? adRequest, String? adUnitId})
         > {
-  /// Interstitial ad unit and request used after [Ads.init].
+  /// Interstitial ad unit and request configured during ads initialization.
   InterstitialAdLoadConfigProvider._()
     : super(
         from: null,
@@ -52,7 +52,7 @@ final class InterstitialAdLoadConfigProvider
 String _$interstitialAdLoadConfigHash() =>
     r'5a4358dfdbf9c6404ad21d860504cad1556dd4c1';
 
-/// Interstitial ad unit and request used after [Ads.init].
+/// Interstitial ad unit and request configured during ads initialization.
 
 abstract class _$InterstitialAdLoadConfig
     extends $Notifier<({AdRequest? adRequest, String? adUnitId})> {

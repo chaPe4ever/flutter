@@ -1,6 +1,6 @@
 name: ads
 description: A pkg to show ads in the app
-version: 1.0.0
+version: 1.1.0
 # homepage: ''
 publish_to: "none"
 
@@ -12,7 +12,7 @@ dependencies:
   core:
     git:
       url: https://github.com/chaPe4ever/flutter
-      ref: v1.9.12
+      ref: v1.10.13
       path: pkg/core
   flutter:
     sdk: flutter
@@ -23,7 +23,7 @@ dev_dependencies:
   custom_builders:
     git:
       url: https://github.com/chaPe4ever/flutter
-      ref: v1.9.12
+      ref: v1.10.13
       path: builders/custom_builders
   # custom_lint: ^0.8.1  # Incompatible with riverpod_generator 4.x (analyzer 12 vs 8)
   flutter_driver:

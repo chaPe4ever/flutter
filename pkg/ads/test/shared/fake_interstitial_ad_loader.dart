@@ -12,12 +12,14 @@ final class FakeInterstitialAdLoader implements InterstitialAdLoader {
   final InterstitialAdLoader _delegate;
 
   Completer<InterstitialAd>? pendingLoad;
+  final List<AdRequest> requests = [];
 
   @override
   Future<InterstitialAd> load({
     required String adUnitId,
     required AdRequest request,
   }) {
+    requests.add(request);
     if (pendingLoad != null) {
       return pendingLoad!.future;
     }
