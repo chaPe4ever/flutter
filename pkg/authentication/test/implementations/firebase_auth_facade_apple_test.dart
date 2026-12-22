@@ -347,12 +347,13 @@ void main() {
       verifyNever(() => firebaseAuth.revokeTokenWithAuthorizationCode(any()));
     });
 
-    test('does nothing on Android', () async {
-      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    test('does nothing on platforms without Apple revocation', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
 
       expect(await facade.revokeAppleSignIn(), authNone());
       verifyNever(() => user.reauthenticateWithProvider(any()));
       verifyNever(() => firebaseAuth.revokeTokenWithAuthorizationCode(any()));
+      verifyNever(() => firebaseAuth.revokeAccessToken(any()));
     });
 
     test(
@@ -369,6 +370,7 @@ void main() {
         verify(
           () => firebaseAuth.revokeTokenWithAuthorizationCode('fresh-code'),
         ).called(1);
+        verifyNever(() => firebaseAuth.setSettings());
       },
     );
 
@@ -429,6 +431,200 @@ void main() {
 
     test('wraps a failed revocation in FirebaseAuthRawException', () async {
       when(() => firebaseAuth.revokeTokenWithAuthorizationCode(any()))
+          .thenThrow(FirebaseAuthException(code: 'invalid-credential'));
+
+      final result = await facade.revokeAppleSignIn();
+
+      expect(
+        result.toNullable(),
+        isA<FirebaseAuthRawException>().having(
+          (e) => e.innerCode,
+          'innerCode',
+          'invalid-credential',
+        ),
+      );
+      expect(logger.errorMessages, isNotEmpty);
+    });
+  });
+  group('revokeAppleSignIn on Android', () {
+    late MockUserCredential reauthenticated;
+    late MockAdditionalUserInfo additional;
+
+    MockUserInfo providerOf(String providerId) {
+      final info = MockUserInfo();
+      when(() => info.providerId).thenReturn(providerId);
+      return info;
+    }
+
+    OAuthCredential appleCredential({String? accessToken}) =>
+        OAuthProvider(AppleAuthProvider.PROVIDER_ID)
+            .credential(idToken: 'id-token', accessToken: accessToken);
+
+    setUp(() {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      reauthenticated = MockUserCredential();
+      additional = MockAdditionalUserInfo();
+      when(() => additional.authorizationCode).thenReturn(null);
+      when(() => reauthenticated.additionalUserInfo).thenReturn(additional);
+      when(() => reauthenticated.credential)
+          .thenReturn(appleCredential(accessToken: 'apple-access-token'));
+      final providers = [providerOf(AppleAuthProvider.PROVIDER_ID)];
+      when(() => user.providerData).thenReturn(providers);
+      when(() => user.reauthenticateWithProvider(any()))
+          .thenAnswer((_) async => reauthenticated);
+      when(() => firebaseAuth.revokeAccessToken(any()))
+          .thenAnswer((_) async {});
+      when(() => firebaseAuth.setSettings()).thenAnswer((_) async {});
+    });
+
+    tearDown(() => debugDefaultTargetPlatformOverride = null);
+
+    test('does nothing for an account without Apple', () async {
+      final google = providerOf(GoogleAuthProvider.PROVIDER_ID);
+      when(() => user.providerData).thenReturn([google]);
+
+      expect(await facade.revokeAppleSignIn(), authNone());
+      verifyNever(() => user.reauthenticateWithProvider(any()));
+      verifyNever(() => firebaseAuth.revokeAccessToken(any()));
+    });
+
+    test(
+      'reauthenticates with Apple and revokes the fresh access token',
+      () async {
+        expect(await facade.revokeAppleSignIn(), authNone());
+
+        final provider =
+            verify(() => user.reauthenticateWithProvider(captureAny()))
+                    .captured
+                    .single
+                as AuthProvider;
+        expect(provider.providerId, AppleAuthProvider.PROVIDER_ID);
+        verify(() => firebaseAuth.revokeAccessToken('apple-access-token'))
+            .called(1);
+        verifyNever(() => firebaseAuth.revokeTokenWithAuthorizationCode(any()));
+      },
+    );
+
+    test(
+      'applies the custom auth domain to native auth before reauthenticating',
+      () async {
+        expect(await facade.revokeAppleSignIn(), authNone());
+
+        verifyInOrder([
+          () => firebaseAuth.setSettings(),
+          () => user.reauthenticateWithProvider(any()),
+          () => firebaseAuth.revokeAccessToken('apple-access-token'),
+        ]);
+      },
+    );
+
+    test(
+      'stops before reauthenticating when applying the auth domain fails',
+      () async {
+        when(() => firebaseAuth.setSettings())
+            .thenThrow(FirebaseAuthException(code: 'internal-error'));
+
+        final result = await facade.revokeAppleSignIn();
+
+        expect(
+          result.toNullable(),
+          isA<FirebaseAuthRawException>().having(
+            (e) => e.innerCode,
+            'innerCode',
+            'internal-error',
+          ),
+        );
+        verifyNever(() => user.reauthenticateWithProvider(any()));
+        verifyNever(() => firebaseAuth.revokeAccessToken(any()));
+      },
+    );
+
+    test(
+      'revokes the access token even when an authorization code is present',
+      () async {
+        when(() => additional.authorizationCode).thenReturn('fresh-code');
+
+        expect(await facade.revokeAppleSignIn(), authNone());
+
+        verify(() => firebaseAuth.revokeAccessToken('apple-access-token'))
+            .called(1);
+        verifyNever(() => firebaseAuth.revokeTokenWithAuthorizationCode(any()));
+      },
+    );
+
+    for (final (label, accessToken, hasCredential) in [
+      ('no credential', null, false),
+      ('no access token', null, true),
+      ('an empty access token', '', true),
+    ]) {
+      test('returns AuthServerErrorException with $label', () async {
+        when(() => reauthenticated.credential).thenReturn(
+          hasCredential ? appleCredential(accessToken: accessToken) : null,
+        );
+
+        expect(
+          await facade.revokeAppleSignIn(),
+          authSome(const AuthServerErrorException()),
+        );
+        verifyNever(() => firebaseAuth.revokeAccessToken(any()));
+        expect(logger.errorMessages, isNotEmpty);
+      });
+    }
+
+    for (final code in ['web-context-canceled', 'canceled']) {
+      test('maps $code to AuthCanceledByUserException', () async {
+        when(() => user.reauthenticateWithProvider(any()))
+            .thenThrow(FirebaseAuthException(code: code));
+
+        final result = await facade.revokeAppleSignIn();
+
+        expect(
+          result.toNullable(),
+          isA<AuthCanceledByUserException>().having(
+            (e) => e.innerCode,
+            'innerCode',
+            code,
+          ),
+        );
+        verifyNever(() => firebaseAuth.revokeAccessToken(any()));
+        expect(logger.errorMessages, isEmpty);
+        expect(logger.debugMessages, isNotEmpty);
+      });
+    }
+
+    test('maps user-mismatch to AuthUserMismatchException', () async {
+      when(() => user.reauthenticateWithProvider(any()))
+          .thenThrow(FirebaseAuthException(code: 'user-mismatch'));
+
+      final result = await facade.revokeAppleSignIn();
+
+      expect(result.toNullable(), isA<AuthUserMismatchException>());
+      verifyNever(() => firebaseAuth.revokeAccessToken(any()));
+    });
+
+    test(
+      'wraps a failed re-authentication in FirebaseAuthRawException',
+      () async {
+        when(() => user.reauthenticateWithProvider(any()))
+            .thenThrow(FirebaseAuthException(code: 'network-request-failed'));
+
+        final result = await facade.revokeAppleSignIn();
+
+        expect(
+          result.toNullable(),
+          isA<FirebaseAuthRawException>().having(
+            (e) => e.innerCode,
+            'innerCode',
+            'network-request-failed',
+          ),
+        );
+        verifyNever(() => firebaseAuth.revokeAccessToken(any()));
+        expect(logger.errorMessages, isNotEmpty);
+      },
+    );
+
+    test('wraps a failed revocation in FirebaseAuthRawException', () async {
+      when(() => firebaseAuth.revokeAccessToken(any()))
           .thenThrow(FirebaseAuthException(code: 'invalid-credential'));
 
       final result = await facade.revokeAppleSignIn();

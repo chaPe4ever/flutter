@@ -1,3 +1,9 @@
+## 3.1.0
+
+#### What's new:
+
+* `revokeAppleSignIn` revokes on Android too. For an account with an `apple.com` provider it re-authenticates with `reauthenticateWithProvider(AppleAuthProvider())` (the Firebase web flow) and revokes the fresh Apple access token from the returned `OAuthCredential` with `FirebaseAuth.revokeAccessToken`, since FlutterFire on Android carries no authorization code and `revokeTokenWithAuthorizationCode` is Apple-platforms only. Before re-authenticating it calls `setSettings()`, the host call that applies the Dart `customAuthDomain` to the native `FirebaseAuth`; the user calls behind `reauthenticateWithProvider` do not apply it, so after a cold start the web flow would otherwise open the `firebaseapp.com` handler. It returns `AuthServerErrorException` when Apple returns no access token; cancel, user mismatch and other Firebase errors map as on iOS. Other platforms still return `none()`.
+
 ## 3.0.2
 
 #### Fixes:

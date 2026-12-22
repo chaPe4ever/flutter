@@ -504,21 +504,22 @@ final class FirebaseAuthFacade implements AuthFacade {
     if (currentUser == null) {
       return some(const NoSignedInUserException());
     }
-    if (defaultTargetPlatform != TargetPlatform.iOS ||
-        !currentUser.hasAppleProvider) {
+    final revoke = switch (defaultTargetPlatform) {
+      TargetPlatform.iOS => _revokeWithAuthorizationCode,
+      TargetPlatform.android => _revokeWithAccessToken,
+      _ => null,
+    };
+    if (revoke == null || !currentUser.hasAppleProvider) {
       return none();
     }
     try {
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        await _applyCustomAuthDomainToNativeAuth();
+      }
       final reauthenticated = await currentUser.reauthenticateWithProvider(
         AppleAuthProvider(),
       );
-      final code = reauthenticated.additionalUserInfo?.authorizationCode;
-      if (code == null || code.isEmpty) {
-        _logger.e('Apple re-authentication returned no authorization code');
-        return some(const AuthServerErrorException());
-      }
-      await _firebaseAuth.revokeTokenWithAuthorizationCode(code);
-      return none();
+      return await revoke(reauthenticated);
     } on FirebaseAuthException catch (e, st) {
       final failure = _revokeFailure(e, st);
       if (failure is AuthCanceledByUserException) {
@@ -535,6 +536,33 @@ final class FirebaseAuthFacade implements AuthFacade {
       }
       return some(failure);
     }
+  }
+
+  Future<void> _applyCustomAuthDomainToNativeAuth() =>
+      _firebaseAuth.setSettings();
+
+  Future<Option<AuthenticationEx>> _revokeWithAuthorizationCode(
+    UserCredential reauthenticated,
+  ) async {
+    final code = reauthenticated.additionalUserInfo?.authorizationCode;
+    if (code == null || code.isEmpty) {
+      _logger.e('Apple re-authentication returned no authorization code');
+      return some(const AuthServerErrorException());
+    }
+    await _firebaseAuth.revokeTokenWithAuthorizationCode(code);
+    return none();
+  }
+
+  Future<Option<AuthenticationEx>> _revokeWithAccessToken(
+    UserCredential reauthenticated,
+  ) async {
+    final accessToken = reauthenticated.credential?.accessToken;
+    if (accessToken == null || accessToken.isEmpty) {
+      _logger.e('Apple re-authentication returned no access token');
+      return some(const AuthServerErrorException());
+    }
+    await _firebaseAuth.revokeAccessToken(accessToken);
+    return none();
   }
 
   static AuthenticationEx _revokeFailure(
