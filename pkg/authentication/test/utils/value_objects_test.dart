@@ -13,6 +13,23 @@ void main() {
       expect(email.requireValue, 'user@example.com');
     });
 
+    test('holds a mixed-case address in lower case without spaces', () {
+      final email = EmailAddress(' Maria@Example.com ');
+
+      expect(email.requireValue, 'maria@example.com');
+    });
+
+    test('equals the lower-case form of the same address', () {
+      expect(
+        EmailAddress('Maria@Example.com'),
+        EmailAddress('maria@example.com'),
+      );
+    });
+
+    test('validator accepts a mixed-case address', () {
+      expect(EmailAddress('').validator(' Maria@Example.com '), isNull);
+    });
+
     test('wraps invalid input in a left value', () {
       final email = EmailAddress('bad');
 
