@@ -1,3 +1,9 @@
+## 3.0.3
+
+#### Fixes:
+
+* `validateEmailAddress`, and with it `EmailAddress`, accepts an address with capital letters or surrounding spaces and returns it trimmed and in lower case, so `Maria@Example.com` is valid and signs in, registers and resets the password of the same account as `maria@example.com`. Firebase Authentication already compares and stores addresses in lower case; before this, a capital letter before the `@` was refused as `InvalidEmailException` and a leading or trailing space failed the check. A really invalid address is still refused.
+
 ## 3.0.2
 
 #### Fixes:

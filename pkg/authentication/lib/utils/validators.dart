@@ -2,7 +2,7 @@ import 'package:authentication/exceptions/auth_exceptions.dart';
 import 'package:core/core.dart';
 
 final _emailRegExp = RegExp(
-  r"^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*@(?:[a-zA-Z0-9][a-zA-Z0-9-]{0,253}\.)*[a-zA-Z0-9][a-zA-Z0-9-]{0,253}\.[a-zA-Z0-9]{2,}$",
+  r"^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*@(?:[a-z0-9][a-z0-9-]{0,253}\.)*[a-z0-9][a-z0-9-]{0,253}\.[a-z0-9]{2,}$",
 );
 
 // Valid password rules:
@@ -16,9 +16,9 @@ final _emailRegExp = RegExp(
 
 ///
 Either<CoreException, String> validateEmailAddress(String? input) {
-  // Maybe not the most robust way of email validation but it's good enough
-  if (!isXSS(input) && input != null && _emailRegExp.hasMatch(input)) {
-    return right(input);
+  final email = input?.trim().toLowerCase();
+  if (!isXSS(email) && email != null && _emailRegExp.hasMatch(email)) {
+    return right(email);
   } else {
     return left(const InvalidEmailException());
   }

@@ -70,6 +70,27 @@ void main() {
       expect(result, authRight(userCredential));
     });
 
+    test('sends a mixed-case address to Firebase in lower case', () async {
+      when(
+        () => firebaseAuth.createUserWithEmailAndPassword(
+          email: any(named: 'email'),
+          password: any(named: 'password'),
+        ),
+      ).thenAnswer((_) async => userCredential);
+
+      await facade.registerWithEmailAndPassword(
+        email: EmailAddress(' Maria@Example.com '),
+        password: validPassword(),
+      );
+
+      verify(
+        () => firebaseAuth.createUserWithEmailAndPassword(
+          email: 'maria@example.com',
+          password: any(named: 'password'),
+        ),
+      ).called(1);
+    });
+
     test(
       'maps email-already-in-use to AuthEmailAlreadyInUseException',
       () async {
@@ -128,6 +149,28 @@ void main() {
       );
 
       expect(result, authNone());
+    });
+
+    test('signs in a mixed-case address in lower case', () async {
+      when(
+        () => firebaseAuth.signInWithEmailAndPassword(
+          email: any(named: 'email'),
+          password: any(named: 'password'),
+        ),
+      ).thenAnswer((_) async => userCredential);
+
+      final result = await facade.signInWithEmailAndPassword(
+        email: EmailAddress('Maria@Example.com'),
+        password: validPassword(),
+      );
+
+      expect(result, authNone());
+      verify(
+        () => firebaseAuth.signInWithEmailAndPassword(
+          email: 'maria@example.com',
+          password: any(named: 'password'),
+        ),
+      ).called(1);
     });
 
     test(
