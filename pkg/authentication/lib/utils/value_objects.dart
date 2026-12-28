@@ -38,4 +38,7 @@ final class Password extends ValueObject<String> {
 
   @override
   final Either<CoreException, String> value;
+
+  @override
+  String toString() => 'Password(***)';
 }

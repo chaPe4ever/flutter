@@ -72,4 +72,12 @@ void main() {
       expect(Password('123').validator('123'), isNotNull);
     });
   });
+
+  group('Password', () {
+    test('never prints what was typed', () {
+      expect(Password('hunter2-secret').toString(), 'Password(***)');
+      expect(Password('x').toString(), 'Password(***)');
+      expect('${[Password('hunter2-secret')]}', isNot(contains('hunter2')));
+    });
+  });
 }

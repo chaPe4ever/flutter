@@ -1,3 +1,9 @@
+## 3.0.4
+
+#### Fixes:
+
+* `Password.toString()` returns `Password(***)`. It used to print the typed password, so one log line or one `toString` of an object holding a `Password` leaked it.
+
 ## 3.0.3
 
 #### Fixes:
