@@ -26,7 +26,7 @@ Either<CoreException, String> validateEmailAddress(String? input) {
 
 ///
 Either<CoreException, String> validatePassword(String? input) {
-  if (!isXSS(input) && input != null && input.length >= 6) {
+  if (input != null && input.length >= 6) {
     return right(input);
   } else {
     return left(const InvalidPasswordException());

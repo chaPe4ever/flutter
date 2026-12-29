@@ -76,10 +76,12 @@ void main() {
       expect(result, validationLeft(const InvalidPasswordException()));
     });
 
-    test('rejects XSS payloads', () {
-      final result = validatePassword('<img onerror=x>');
+    test('accepts any characters, markup included', () {
+      for (final password in ['monkey=1', 'onion=soup', '<b>secret</b>']) {
+        final result = validatePassword(password);
 
-      expect(result, validationLeft(const InvalidPasswordException()));
+        expect(result.getOrElse(() => ''), password);
+      }
     });
   });
 }

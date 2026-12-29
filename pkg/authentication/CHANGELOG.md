@@ -1,3 +1,9 @@
+## 3.0.5
+
+#### Fixes:
+
+* `validatePassword`, and with it `Password`, accepts any characters in a password of 6 or more. It used to refuse passwords that look like markup or a script, so a valid password such as `onion=soup` could not be typed to register or sign in.
+
 ## 3.0.4
 
 #### Fixes:
