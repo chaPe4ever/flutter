@@ -45,6 +45,26 @@ void main() {
     });
   }
 
+  test("a second request while Apple's sheet is open is a cancel", () {
+    expect(
+      failureOf(
+        'operation-not-allowed',
+        message: 'A Sign in with Apple request is already in progress.',
+      ),
+      AppleConfirmationFailure.canceled,
+    );
+  });
+
+  test('operation-not-allowed for a disabled provider stays broken', () {
+    expect(
+      failureOf(
+        'operation-not-allowed',
+        message: 'The identity provider configuration is disabled.',
+      ),
+      AppleConfirmationFailure.broken,
+    );
+  });
+
   test('other web errors stay broken', () {
     expect(
       failureOf(

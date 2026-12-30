@@ -64,11 +64,13 @@ enum AppleConfirmationFailure {
 }
 
 extension AppleConfirmationFailureX on FirebaseAuthException {
-  /// A safety net: a cancel that arrives inside a generic web error, with the
-  /// reason only in the message.
+  /// Reasons that only the message carries: a cancel inside a generic web
+  /// error, and on iOS a second request while Apple's sheet is still open,
+  /// which shares `operation-not-allowed` with a disabled provider.
   static const _canceledReasons = [
     'user-cancelled',
     'user_cancelled_authorize',
+    'request is already in progress',
   ];
 
   static final _webReason = RegExp('auth/[a-z-]+');
