@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:ads/contracts/interstitial_ad_loader.dart';
 import 'package:ads/exceptions/ads_exceptions.dart';
 import 'package:core/core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 
 /// [InterstitialAdLoader] backed by [InterstitialAd.load].
@@ -44,32 +45,33 @@ final class GoogleInterstitialAdLoader implements InterstitialAdLoader {
     return completer.future;
   }
 
+  static const _androidNoFillCodes = {3, 9};
+  static const _iosNoFillCodes = {1, 9};
+  static const _networkErrorCode = 2;
+
+  Set<int> get _noFillCodes => defaultTargetPlatform == TargetPlatform.iOS
+      ? _iosNoFillCodes
+      : _androidNoFillCodes;
+
   CoreException _mapLoadError(LoadAdError error) {
-    if (error.code == 1 ||
-        (error.code == 3 && error.message.toLowerCase().contains('no fill'))) {
+    final innerCode = error.code.toString();
+    if (_noFillCodes.contains(error.code)) {
       return AdsNoFillException(
         innerError: error,
-        innerCode: error.code.toString(),
+        innerCode: innerCode,
         innerMessage: error.message,
       );
     }
-    if (error.code == 2) {
+    if (error.code == _networkErrorCode) {
       return AdsBlockerException(
         innerError: error,
-        innerCode: error.code.toString(),
-        innerMessage: error.message,
-      );
-    }
-    if (error.code == 3) {
-      return AdsConsentChoicesOptedOutException(
-        innerError: error,
-        innerCode: error.code.toString(),
+        innerCode: innerCode,
         innerMessage: error.message,
       );
     }
     return AdsLoadException(
       innerError: error,
-      innerCode: error.code.toString(),
+      innerCode: innerCode,
       innerMessage: error.message,
     );
   }

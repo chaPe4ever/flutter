@@ -4,6 +4,24 @@
 
 * `revokeAppleSignIn` revokes on Android too. For an account with an `apple.com` provider it re-authenticates with `reauthenticateWithProvider(AppleAuthProvider())` (the Firebase web flow) and revokes the fresh Apple access token from the returned `OAuthCredential` with `FirebaseAuth.revokeAccessToken`, since FlutterFire on Android carries no authorization code and `revokeTokenWithAuthorizationCode` is Apple-platforms only. Before re-authenticating it calls `setSettings()`, the host call that applies the Dart `customAuthDomain` to the native `FirebaseAuth`; the user calls behind `reauthenticateWithProvider` do not apply it, so after a cold start the web flow would otherwise open the `firebaseapp.com` handler. It returns `AuthServerErrorException` when Apple returns no access token; cancel, user mismatch and other Firebase errors map as on iOS. Other platforms still return `none()`.
 
+## 3.0.5
+
+#### Fixes:
+
+* `validatePassword`, and with it `Password`, accepts any characters in a password of 6 or more. It used to refuse passwords that look like markup or a script, so a valid password such as `onion=soup` could not be typed to register or sign in.
+
+## 3.0.4
+
+#### Fixes:
+
+* `Password.toString()` returns `Password(***)`. It used to print the typed password, so one log line or one `toString` of an object holding a `Password` leaked it.
+
+## 3.0.3
+
+#### Fixes:
+
+* `validateEmailAddress`, and with it `EmailAddress`, accepts an address with capital letters or surrounding spaces and returns it trimmed and in lower case, so `Maria@Example.com` is valid and signs in, registers and resets the password of the same account as `maria@example.com`. Firebase Authentication already compares and stores addresses in lower case; before this, a capital letter before the `@` was refused as `InvalidEmailException` and a leading or trailing space failed the check. A really invalid address is still refused.
+
 ## 3.0.2
 
 #### Fixes:

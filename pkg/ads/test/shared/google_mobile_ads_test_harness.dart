@@ -35,6 +35,11 @@ class GoogleMobileAdsTestHarness {
 
   int? _lastInterstitialAdId;
 
+  LoadAdError? interstitialLoadError;
+  final List<int> loadedInterstitialAdIds = [];
+  final List<int> shownAdIds = [];
+  final List<int> disposedAdIds = [];
+
   static GoogleMobileAdsTestHarness install() {
     TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -121,18 +126,27 @@ class GoogleMobileAdsTestHarness {
         return InitializationStatus(<String, AdapterStatus>{});
       case 'MobileAds#updateRequestConfiguration':
       case 'setImmersiveMode':
+        return null;
       case 'showAdWithoutView':
+        shownAdIds.add(_adIdOf(call));
+        return null;
       case 'disposeAd':
+        disposedAdIds.add(_adIdOf(call));
         return null;
       case 'loadInterstitialAd':
-        final args = call.arguments! as Map<Object?, Object?>;
-        final adId = args['adId']! as int;
+        final adId = _adIdOf(call);
         _lastInterstitialAdId = adId;
+        loadedInterstitialAdIds.add(adId);
         await _completeInterstitialLoad(adId);
         return null;
       default:
         return null;
     }
+  }
+
+  int _adIdOf(MethodCall call) {
+    final args = call.arguments! as Map<Object?, Object?>;
+    return args['adId']! as int;
   }
 
   void releaseHeldInterstitialLoad() {
@@ -150,24 +164,21 @@ class GoogleMobileAdsTestHarness {
       await _heldInterstitialLoadGate!.future;
     }
     await Future<void>.microtask(() {
+      final loadError = interstitialLoadError;
+      if (loadError != null) {
+        ad.adLoadCallback.onAdFailedToLoad(loadError);
+        return;
+      }
       switch (interstitialLoadBehavior) {
         case InterstitialLoadBehavior.success:
           ad.adLoadCallback.onAdLoaded(ad);
         case InterstitialLoadBehavior.noFill:
           ad.adLoadCallback.onAdFailedToLoad(
-            LoadAdError(1, 'domain', 'no fill', null),
+            LoadAdError(_noFillCode, 'domain', 'no fill', null),
           );
         case InterstitialLoadBehavior.networkError:
           ad.adLoadCallback.onAdFailedToLoad(
             LoadAdError(2, 'domain', 'network', null),
-          );
-        case InterstitialLoadBehavior.consentError:
-          ad.adLoadCallback.onAdFailedToLoad(
-            LoadAdError(3, 'domain', 'consent', null),
-          );
-        case InterstitialLoadBehavior.noFillWithMessage:
-          ad.adLoadCallback.onAdFailedToLoad(
-            LoadAdError(3, 'domain', 'No fill for request', null),
           );
         case InterstitialLoadBehavior.genericError:
           ad.adLoadCallback.onAdFailedToLoad(
@@ -247,6 +258,9 @@ class GoogleMobileAdsTestHarness {
     }
   }
 
+  int get _noFillCode =>
+      defaultTargetPlatform == TargetPlatform.android ? 3 : 1;
+
   InterstitialAd? get lastInterstitialAd {
     final id = _lastInterstitialAdId;
     if (id == null) {
@@ -294,8 +308,6 @@ enum InterstitialLoadBehavior {
   success,
   noFill,
   networkError,
-  consentError,
-  noFillWithMessage,
   genericError,
   throwOnLoad,
   silent,
