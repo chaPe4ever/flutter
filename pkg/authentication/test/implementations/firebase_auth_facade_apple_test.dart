@@ -429,6 +429,27 @@ void main() {
       );
     });
 
+    test(
+      'a failed revocation is never read as a cancel or a mismatch',
+      () async {
+        for (final code in ['canceled', 'user-mismatch', 'user-not-found']) {
+          when(() => firebaseAuth.revokeTokenWithAuthorizationCode(any()))
+              .thenThrow(FirebaseAuthException(code: code));
+
+          final result = await facade.revokeAppleSignIn();
+
+          expect(
+            result.toNullable(),
+            isA<FirebaseAuthRawException>().having(
+              (e) => e.innerCode,
+              'innerCode',
+              code,
+            ),
+          );
+        }
+      },
+    );
+
     test('wraps a failed revocation in FirebaseAuthRawException', () async {
       when(() => firebaseAuth.revokeTokenWithAuthorizationCode(any()))
           .thenThrow(FirebaseAuthException(code: 'invalid-credential'));
@@ -620,6 +641,86 @@ void main() {
         );
         verifyNever(() => firebaseAuth.revokeAccessToken(any()));
         expect(logger.errorMessages, isNotEmpty);
+      },
+    );
+
+    for (final code in [
+      'user-not-found',
+      'credential-already-in-use',
+      'account-exists-with-different-credential',
+      'email-already-in-use',
+    ]) {
+      test('maps $code to AuthUserMismatchException', () async {
+        when(() => user.reauthenticateWithProvider(any()))
+            .thenThrow(FirebaseAuthException(code: code));
+
+        final result = await facade.revokeAppleSignIn();
+
+        expect(
+          result.toNullable(),
+          isA<AuthUserMismatchException>().having(
+            (e) => e.innerCode,
+            'innerCode',
+            code,
+          ),
+        );
+        verifyNever(() => firebaseAuth.revokeAccessToken(any()));
+      });
+    }
+
+    for (final reason in [
+      '{"code":"auth/user-cancelled","message":"Denied."}',
+      'error=user_cancelled_authorize',
+    ]) {
+      test('reads a cancel from the message ($reason)', () async {
+        when(() => user.reauthenticateWithProvider(any())).thenThrow(
+          FirebaseAuthException(
+            code: 'web-internal-error',
+            message:
+                'There was an internal error in the web widget. [ $reason ]',
+          ),
+        );
+
+        final result = await facade.revokeAppleSignIn();
+
+        expect(result.toNullable(), isA<AuthCanceledByUserException>());
+        verifyNever(() => firebaseAuth.revokeAccessToken(any()));
+        expect(logger.errorMessages, isEmpty);
+      });
+    }
+
+    test('logs the code of an unlisted confirmation error', () async {
+      when(() => user.reauthenticateWithProvider(any())).thenThrow(
+        FirebaseAuthException(code: 'brand-new-code', message: 'secret-value'),
+      );
+
+      final result = await facade.revokeAppleSignIn();
+
+      expect(result.toNullable(), isA<FirebaseAuthRawException>());
+      expect(
+        logger.errorMessages.single,
+        allOf(contains('brand-new-code'), isNot(contains('secret-value'))),
+      );
+    });
+
+    test(
+      'a failed revocation is never read as a cancel or a mismatch',
+      () async {
+        for (final code in ['canceled', 'user-mismatch', 'user-not-found']) {
+          when(() => firebaseAuth.revokeAccessToken(any()))
+              .thenThrow(FirebaseAuthException(code: code));
+
+          final result = await facade.revokeAppleSignIn();
+
+          expect(
+            result.toNullable(),
+            isA<FirebaseAuthRawException>().having(
+              (e) => e.innerCode,
+              'innerCode',
+              code,
+            ),
+          );
+        }
       },
     );
 

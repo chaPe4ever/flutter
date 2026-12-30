@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:authentication/contracts/auth_facade.dart';
 import 'package:authentication/exceptions/auth_exceptions.dart';
+import 'package:authentication/utils/apple_confirmation_failure.dart';
 import 'package:authentication/utils/firebase_auth_exception_codes.dart';
 import 'package:authentication/utils/firebase_auth_try_catch.dart';
 import 'package:authentication/utils/helpers.dart';
@@ -512,29 +513,22 @@ final class FirebaseAuthFacade implements AuthFacade {
     if (revoke == null || !currentUser.hasAppleProvider) {
       return none();
     }
+    final UserCredential confirmed;
     try {
       if (defaultTargetPlatform == TargetPlatform.android) {
         await _applyCustomAuthDomainToNativeAuth();
       }
-      final reauthenticated = await currentUser.reauthenticateWithProvider(
+      confirmed = await currentUser.reauthenticateWithProvider(
         AppleAuthProvider(),
       );
-      return await revoke(reauthenticated);
     } on FirebaseAuthException catch (e, st) {
-      final failure = _revokeFailure(e, st);
-      if (failure is AuthCanceledByUserException) {
-        _logger.d(
-          'Apple token revocation canceled by the user, code: ${e.code}',
-          e: e,
-        );
-      } else {
-        _logger.e(
-          'Apple token revocation failed: ${e.message ?? ''}, code: ${e.code}',
-          e: e,
-          st: st,
-        );
-      }
-      return some(failure);
+      return some(_confirmationFailure(e, st));
+    }
+    try {
+      return await revoke(confirmed);
+    } on FirebaseAuthException catch (e, st) {
+      _logger.e('Apple token revocation failed, code: ${e.code}', e: e, st: st);
+      return some(_rawFailure(e, st));
     }
   }
 
@@ -565,33 +559,47 @@ final class FirebaseAuthFacade implements AuthFacade {
     return none();
   }
 
-  static AuthenticationEx _revokeFailure(
+  AuthenticationEx _confirmationFailure(
     FirebaseAuthException e,
     StackTrace st,
   ) {
-    if (_isCanceledByUser(e)) {
-      return AuthCanceledByUserException(
-        innerError: e,
-        innerMessage: e.message,
-        innerCode: e.code,
-        st: st,
-      );
+    final code = e.appleConfirmationCode;
+    switch (e.appleConfirmationFailure) {
+      case AppleConfirmationFailure.canceled:
+        _logger.d('Apple confirmation canceled by the user, code: $code', e: e);
+        return AuthCanceledByUserException(
+          innerError: e,
+          innerMessage: e.message,
+          innerCode: e.code,
+          st: st,
+        );
+      case AppleConfirmationFailure.differentAccount:
+        _logger.e(
+          'Apple confirmation with a different Apple ID, code: $code',
+          e: e,
+          st: st,
+        );
+        return AuthUserMismatchException(
+          innerError: e,
+          innerMessage: e.message,
+          innerCode: e.code,
+          st: st,
+        );
+      case AppleConfirmationFailure.broken:
+        _logger.e('Apple confirmation failed, code: $code', e: e, st: st);
+        return _rawFailure(e, st);
     }
-    if (e.code == _userMismatch) {
-      return AuthUserMismatchException(
-        innerError: e,
-        innerMessage: e.message,
-        innerCode: e.code,
-        st: st,
-      );
-    }
-    return FirebaseAuthRawException(
-      innerError: e,
-      innerMessage: e.message,
-      innerCode: e.code,
-      st: st,
-    );
   }
+
+  static FirebaseAuthRawException _rawFailure(
+    FirebaseAuthException e,
+    StackTrace st,
+  ) => FirebaseAuthRawException(
+    innerError: e,
+    innerMessage: e.message,
+    innerCode: e.code,
+    st: st,
+  );
 
   static const _accountExistsWithDifferentCredential =
       'account-exists-with-different-credential';
@@ -617,8 +625,6 @@ final class FirebaseAuthFacade implements AuthFacade {
       _canceledByUserCodes.contains(e.code) ||
       (e.code == _webUserInteractionFailure &&
           (e.message?.contains(_userCancelledWebReason) ?? false));
-
-  static const _userMismatch = 'user-mismatch';
 
   static AuthAccountExistsWithDifferentCredentialException _accountExists(
     FirebaseAuthException e,
