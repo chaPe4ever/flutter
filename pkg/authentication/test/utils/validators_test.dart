@@ -13,6 +13,30 @@ void main() {
       expect(result.getOrElse(() => ''), 'user@example.com');
     });
 
+    test('accepts capital letters and returns the address in lower case', () {
+      final result = validateEmailAddress('Maria.Papas@Example.COM');
+
+      expect(result.getOrElse(() => ''), 'maria.papas@example.com');
+    });
+
+    test('trims spaces around the address', () {
+      final result = validateEmailAddress('  User@example.com\t');
+
+      expect(result.getOrElse(() => ''), 'user@example.com');
+    });
+
+    test('rejects an invalid address with capital letters', () {
+      final result = validateEmailAddress('Not An@Email');
+
+      expect(result, validationLeft(const InvalidEmailException()));
+    });
+
+    test('rejects input that is only spaces', () {
+      final result = validateEmailAddress('   ');
+
+      expect(result, validationLeft(const InvalidEmailException()));
+    });
+
     test('rejects null input', () {
       final result = validateEmailAddress(null);
 
@@ -52,10 +76,12 @@ void main() {
       expect(result, validationLeft(const InvalidPasswordException()));
     });
 
-    test('rejects XSS payloads', () {
-      final result = validatePassword('<img onerror=x>');
+    test('accepts any characters, markup included', () {
+      for (final password in ['monkey=1', 'onion=soup', '<b>secret</b>']) {
+        final result = validatePassword(password);
 
-      expect(result, validationLeft(const InvalidPasswordException()));
+        expect(result.getOrElse(() => ''), password);
+      }
     });
   });
 }

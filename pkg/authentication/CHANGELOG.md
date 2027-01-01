@@ -1,3 +1,36 @@
+## 3.1.0
+
+#### What's new:
+
+* `revokeAppleSignIn` revokes on Android too. For an account with an `apple.com` provider it re-authenticates with `reauthenticateWithProvider(AppleAuthProvider())` (the Firebase web flow) and revokes the fresh Apple access token from the returned `OAuthCredential` with `FirebaseAuth.revokeAccessToken`, since FlutterFire on Android carries no authorization code and `revokeTokenWithAuthorizationCode` is Apple-platforms only. Before re-authenticating it calls `setSettings()`, the host call that applies the Dart `customAuthDomain` to the native `FirebaseAuth`; the user calls behind `reauthenticateWithProvider` do not apply it, so after a cold start the web flow would otherwise open the `firebaseapp.com` handler. It returns `AuthServerErrorException` when Apple returns no access token. Other platforms still return `none()`.
+* New `AppleConfirmationFailure` lists every code the Apple confirmation is known to return on Android and iOS, in three groups: `canceled`, `differentAccount` and `broken`. `revokeAppleSignIn` returns `AuthCanceledByUserException`, `AuthUserMismatchException` and `FirebaseAuthRawException` for them; an unlisted code counts as `broken`. `FirebaseAuthException.appleConfirmationFailure` gives the group.
+
+#### Fixes:
+
+* Confirming on Android with an Apple ID that has no account returns `AuthUserMismatchException`. Android reports it as `user-not-found`, where iOS already says `user-mismatch`.
+* Any error whose message contains `user-cancelled` or `user_cancelled_authorize` counts as a cancel, whatever its code. Android reports Apple's `user_cancelled_authorize` answer as `user-cancelled` today, which already counted; this covers it if it ever arrives inside a generic web error.
+* On iOS, a second request while Apple's sheet is still open counts as a cancel. It shares the code `operation-not-allowed` with a disabled provider, so the message decides.
+* Only the confirmation can return a cancel or a mismatch. An error from the revocation itself is always a `FirebaseAuthRawException`.
+* The log lines name the error code and no longer repeat the message.
+
+## 3.0.5
+
+#### Fixes:
+
+* `validatePassword`, and with it `Password`, accepts any characters in a password of 6 or more. It used to refuse passwords that look like markup or a script, so a valid password such as `onion=soup` could not be typed to register or sign in.
+
+## 3.0.4
+
+#### Fixes:
+
+* `Password.toString()` returns `Password(***)`. It used to print the typed password, so one log line or one `toString` of an object holding a `Password` leaked it.
+
+## 3.0.3
+
+#### Fixes:
+
+* `validateEmailAddress`, and with it `EmailAddress`, accepts an address with capital letters or surrounding spaces and returns it trimmed and in lower case, so `Maria@Example.com` is valid and signs in, registers and resets the password of the same account as `maria@example.com`. Firebase Authentication already compares and stores addresses in lower case; before this, a capital letter before the `@` was refused as `InvalidEmailException` and a leading or trailing space failed the check. A really invalid address is still refused.
+
 ## 3.0.2
 
 #### Fixes:
